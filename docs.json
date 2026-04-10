@@ -1,0 +1,124 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Asva AI Docs",
+  "colors": {
+    "primary": "#7c35f5",
+    "light": "#9d62f7",
+    "dark": "#5a1fd4"
+  },
+  "favicon": "/favicon.svg",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Introduction",
+            "pages": [
+              "introduction/overview",
+              "introduction/quickstart",
+              "introduction/core-concepts"
+            ]
+          },
+          {
+            "group": "UCP — Universal Commerce Protocol",
+            "pages": [
+              "ucp/getting-started",
+              "ucp/well-known",
+              "ucp/product-catalog",
+              "ucp/checkout-and-payments",
+              "ucp/implementation",
+              "ucp/manifest-deep-dive",
+              "ucp/google-merchant-center",
+              "ucp/shopify"
+            ]
+          },
+          {
+            "group": "ACP — Agentic Commerce Protocol",
+            "pages": [
+              "acp/getting-started",
+              "acp/implementation",
+              "acp/endpoints",
+              "acp/checkout-guide",
+              "acp/instant-checkout"
+            ]
+          },
+          {
+            "group": "Attribution & Analytics",
+            "pages": [
+              "attribution/dark-traffic",
+              "attribution/ga4-integration",
+              "attribution/model",
+              "attribution/aeo-geo"
+            ]
+          },
+          {
+            "group": "Platform Guides",
+            "pages": [
+              "guides/playbooks",
+              "guides/feed-specs",
+              "guides/razorpay"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "API Reference",
+            "pages": [
+              "api-reference/authentication",
+              "api-reference/readiness",
+              "api-reference/manifest",
+              "api-reference/attribution"
+            ]
+          }
+        ]
+      }
+    ],
+    "global": {
+      "anchors": [
+        {
+          "anchor": "Readiness Score",
+          "href": "https://asva-ai.com/tools/readiness",
+          "icon": "gauge"
+        },
+        {
+          "anchor": "Manifest Generator",
+          "href": "https://asva-ai.com/tools/manifest",
+          "icon": "wand-magic-sparkles"
+        },
+        {
+          "anchor": "Changelog",
+          "href": "https://asva-ai.com/updates",
+          "icon": "list"
+        }
+      ]
+    }
+  },
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "asva-ai.com",
+        "href": "https://asva-ai.com"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Book a Call",
+      "href": "https://calendly.com/v-inaniyan12/"
+    }
+  },
+  "footer": {
+    "socials": {
+      "x": "https://x.com/asvaai",
+      "linkedin": "https://linkedin.com/company/asva-ai"
+    }
+  }
+}
