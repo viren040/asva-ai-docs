@@ -1,0 +1,177 @@
+---
+title: "Readiness Score API"
+description: "Run an agentic commerce readiness audit against any domain. Returns a 0–100 score, grade, and specific gaps to fix."
+---
+
+## Endpoint
+
+```
+POST https://asva-ai.com/api/audit
+```
+
+Requires authentication. See [Authentication](/api-reference/authentication).
+
+## Request
+
+```json
+{
+  "domain": "yourstore.com",
+  "checks": ["well_known", "catalog", "checkout", "schema", "attribution"],
+  "dry_run": false
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `domain` | string | ✅ | Domain to audit (without `https://`) |
+| `checks` | string[] | No | Specific checks to run. Omit to run all. |
+| `dry_run` | boolean | No | If `true`, returns a cached result without re-fetching |
+
+**Available checks:**
+
+| Check | What it tests |
+|---|---|
+| `well_known` | `/.well-known/ucp` presence, validity, accessibility |
+| `catalog` | Product catalog endpoint structure and data quality |
+| `checkout` | UCP/ACP checkout endpoint availability |
+| `schema` | JSON-LD Product, Offer, Organization schema on product pages |
+| `feed` | Google Merchant Center feed quality |
+| `attribution` | Asva attribution snippet presence |
+| `entity` | Entity consistency (brand name, organization schema) |
+
+## Response
+
+```json
+{
+  "domain": "yourstore.com",
+  "score": 42,
+  "grade": "C",
+  "checked_at": "2026-04-10T11:00:00Z",
+  "gaps": [
+    {
+      "id": "well_known_missing",
+      "check": "well_known",
+      "severity": "critical",
+      "label": "/.well-known/ucp not found",
+      "detail": "No response at https://yourstore.com/.well-known/ucp. Create this file to enable agent discovery.",
+      "fix_url": "https://asva-ai.com/tools/manifest"
+    },
+    {
+      "id": "product_schema_incomplete",
+      "check": "schema",
+      "severity": "high",
+      "label": "Product JSON-LD schema missing on 6 pages",
+      "detail": "Checked 10 product pages; 6 have no Product or Offer schema. AI systems cannot cite or price these products.",
+      "fix_url": null
+    },
+    {
+      "id": "dark_traffic_untracked",
+      "check": "attribution",
+      "severity": "medium",
+      "label": "Asva attribution snippet not detected",
+      "detail": "Install the Asva snippet to surface AI-sourced sessions in GA4.",
+      "fix_url": "https://asva-ai.com/tools/readiness"
+    }
+  ],
+  "breakdown": {
+    "discoverability": 60,
+    "catalog": 45,
+    "checkout": 30,
+    "attribution": 0
+  },
+  "passed": [
+    "https_enabled",
+    "feed_exists",
+    "merchant_center_connected"
+  ]
+}
+```
+
+## Response fields
+
+| Field | Type | Description |
+|---|---|---|
+| `score` | integer | 0–100 overall readiness score |
+| `grade` | string | A–D grade based on score |
+| `gaps` | array | Issues found, ordered by severity |
+| `gaps[].severity` | string | `critical`, `high`, `medium`, `low` |
+| `gaps[].fix_url` | string | Link to the relevant Asva tool to fix this gap |
+| `breakdown` | object | Score breakdown by category (0–100 each) |
+| `passed` | string[] | Checks that passed |
+
+## Severity meanings
+
+| Severity | Meaning |
+|---|---|
+| `critical` | Blocks agent discovery or checkout. Fix immediately. |
+| `high` | Significantly reduces AI traffic or conversion. Fix soon. |
+| `medium` | Affects attribution or discoverability but not checkout. |
+| `low` | Minor improvement opportunity. |
+
+## Code examples
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://asva-ai.com/api/audit \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "domain": "yourstore.com"
+  }'
+```
+
+```typescript TypeScript
+const response = await fetch('https://asva-ai.com/api/audit', {
+  method: 'POST',
+  headers: {
+    'Authorization': `Bearer ${process.env.ASVA_API_KEY}`,
+    'Content-Type': 'application/json'
+  },
+  body: JSON.stringify({ domain: 'yourstore.com' })
+})
+
+const audit = await response.json()
+console.log(`Score: ${audit.score} (${audit.grade})`)
+console.log('Critical gaps:', audit.gaps.filter(g => g.severity === 'critical'))
+```
+
+```python Python
+import requests
+
+r = requests.post(
+    'https://asva-ai.com/api/audit',
+    headers={'Authorization': f'Bearer {ASVA_API_KEY}'},
+    json={'domain': 'yourstore.com'}
+)
+audit = r.json()
+print(f"Score: {audit['score']} ({audit['grade']})")
+```
+
+</CodeGroup>
+
+## Batch auditing
+
+For agencies auditing multiple domains, loop through the API:
+
+```bash
+#!/bin/bash
+domains=("client1.com" "client2.com" "client3.com")
+
+for domain in "${domains[@]}"; do
+  result=$(curl -s -X POST https://asva-ai.com/api/audit \
+    -H "Authorization: Bearer $ASVA_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "{\"domain\": \"$domain\"}")
+
+  score=$(echo $result | jq '.score')
+  grade=$(echo $result | jq -r '.grade')
+  echo "$domain: $score ($grade)"
+done
+```
+
+## Related
+
+- [Readiness Score tool](https://asva-ai.com/tools/readiness) — browser UI version
+- [Manifest API](/api-reference/manifest) — generate a manifest to fix `well_known_missing` gaps
+- [UCP Implementation](/ucp/implementation) — fix UCP gaps step by step

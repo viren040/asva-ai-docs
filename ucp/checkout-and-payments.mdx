@@ -1,0 +1,235 @@
+---
+title: "Checkout & Payments"
+description: "Implement UCP checkout endpoints — cart creation, shipping, payment processing, and error handling for agentic commerce flows."
+---
+
+## How UCP checkout works
+
+UCP defines a multi-step checkout flow that your backend implements. An AI agent drives the customer through each step on your behalf:
+
+```
+Agent                               Your backend
+  │                                      │
+  ├─ POST /ucp/checkout (create cart) ──►│
+  │◄──────────── cart_id, shipping opts ─┤
+  │                                      │
+  ├─ POST /ucp/checkout/:id/confirm ────►│
+  │  (with payment token)                │
+  │◄──────────── order_id, confirmation ─┤
+  │                                      │
+  ├─ GET /ucp/orders/:order_id ─────────►│
+  │◄──────────── order status, tracking ─┤
+```
+
+## Step 1: Cart creation
+
+The agent sends a cart with items and shipping address:
+
+```json
+POST /ucp/checkout
+
+{
+  "items": [
+    {
+      "product_id": "prod_123",
+      "variant_id": "var_123_10_black",
+      "quantity": 1
+    }
+  ],
+  "shipping_address": {
+    "name": "Jane Smith",
+    "street": "123 Main St",
+    "city": "San Francisco",
+    "state": "CA",
+    "zip": "94102",
+    "country": "US"
+  }
+}
+```
+
+Your backend responds with a session ID and available shipping options:
+
+```json
+{
+  "checkout_id": "chk_abc123",
+  "items": [...],
+  "subtotal": { "amount": 12999, "currency": "USD" },
+  "shipping_options": [
+    {
+      "id": "standard",
+      "name": "Standard Shipping (5-7 days)",
+      "cost": { "amount": 599, "currency": "USD" }
+    },
+    {
+      "id": "express",
+      "name": "Express Shipping (2 days)",
+      "cost": { "amount": 1499, "currency": "USD" }
+    }
+  ],
+  "tax": { "amount": 1170, "currency": "USD" },
+  "expires_at": "2026-04-10T12:30:00Z"
+}
+```
+
+## Step 2: Order confirmation
+
+The agent sends the selected shipping option and a payment token from your PSP:
+
+```json
+POST /ucp/checkout/:checkout_id/confirm
+
+{
+  "shipping_option_id": "standard",
+  "payment_method": {
+    "type": "card",
+    "token": "tok_visa_4242"
+  }
+}
+```
+
+Your backend processes the payment and returns an order confirmation:
+
+```json
+{
+  "order_id": "order_xyz789",
+  "status": "confirmed",
+  "total": { "amount": 14768, "currency": "USD" },
+  "estimated_delivery": "2026-04-17",
+  "confirmation_number": "ORD-2026-XYZ789"
+}
+```
+
+## Payment provider integration
+
+UCP is payment-provider-agnostic. Integrate whichever PSP you already use:
+
+<Tabs>
+  <Tab title="Stripe">
+    ```javascript
+    // Create a PaymentIntent when the agent confirms
+    const paymentIntent = await stripe.paymentIntents.create({
+      amount: total.amount,
+      currency: total.currency.toLowerCase(),
+      payment_method: paymentToken,
+      confirm: true,
+      return_url: `https://yourstore.com/orders/${orderId}`
+    })
+
+    if (paymentIntent.status === 'succeeded') {
+      // Fulfill order
+    }
+    ```
+  </Tab>
+
+  <Tab title="Razorpay">
+    ```javascript
+    // Create a Razorpay order
+    const order = await razorpay.orders.create({
+      amount: total.amount,
+      currency: total.currency,
+      receipt: `ucp_${checkoutId}`
+    })
+
+    // Capture payment using one-time authorisation (agentic flow)
+    // See: /guides/razorpay for Agentic Payments integration
+    ```
+  </Tab>
+
+  <Tab title="PayPal">
+    ```javascript
+    const paypalOrder = await paypalClient.execute(
+      new paypal.orders.OrdersCreateRequest({
+        intent: 'CAPTURE',
+        purchase_units: [{
+          amount: { currency_code: total.currency, value: (total.amount / 100).toFixed(2) }
+        }]
+      })
+    )
+    ```
+  </Tab>
+</Tabs>
+
+## Error handling
+
+Return structured errors so agents can recover gracefully:
+
+### Payment failure
+
+```json
+{
+  "error": {
+    "code": "payment_failed",
+    "message": "Payment method declined. Please try another card.",
+    "retryable": true
+  }
+}
+```
+
+### Out of stock
+
+```json
+{
+  "error": {
+    "code": "out_of_stock",
+    "message": "Running Shoes — Size 10 Black is no longer available.",
+    "items": ["var_123_10_black"],
+    "retryable": false
+  }
+}
+```
+
+### Invalid address
+
+```json
+{
+  "error": {
+    "code": "invalid_address",
+    "message": "Shipping address could not be validated.",
+    "fields": ["zip"],
+    "retryable": true
+  }
+}
+```
+
+## Security requirements
+
+<Warning>
+Never store raw card numbers or full payment details. Always use tokenised payment methods from your PSP.
+</Warning>
+
+- Use HTTPS on all checkout endpoints
+- Validate all incoming requests (item IDs, quantities, addresses)
+- Implement idempotency keys to prevent duplicate orders
+- Re-check inventory availability at confirmation time (not just at cart creation)
+- Use tokenized payment methods — never handle raw card data directly
+
+## Best practices
+
+<AccordionGroup>
+  <Accordion title="Re-validate inventory at confirmation">
+    Check inventory again when the agent confirms the order — not just when the cart is created. Inventory can change in the minutes between cart creation and confirmation.
+  </Accordion>
+
+  <Accordion title="Set session expiry">
+    Cart sessions should expire (15–30 minutes is typical). Include `expires_at` in your cart response so agents know how long the session is valid.
+  </Accordion>
+
+  <Accordion title="Return actionable error messages">
+    Error messages will be read directly by the AI agent and relayed to the user. Make them human-readable: "Size 10 Black is sold out" is better than `"variant_unavailable"`.
+  </Accordion>
+
+  <Accordion title="Send order webhooks">
+    Once an order is placed, send fulfillment and tracking updates to the agent via webhook so the user gets proactive status updates inside the AI conversation.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="ACP Checkout" icon="robot" href="/acp/checkout-guide">
+    Implement ChatGPT Instant Checkout via ACP.
+  </Card>
+  <Card title="Razorpay Agentic Payments" icon="indian-rupee-sign" href="/guides/razorpay">
+    UPI-native agentic payments for India.
+  </Card>
+</CardGroup>

@@ -1,0 +1,241 @@
+---
+title: "Attribution API"
+description: "Log attribution events from your storefront and pull AI commerce data programmatically. Powers the Asva dashboard and GA4 integration."
+---
+
+## Overview
+
+The Attribution API has two uses:
+
+1. **Log events** — send attribution signals from your server-side UCP/ACP endpoints (highest confidence)
+2. **Pull data** — retrieve AI commerce metrics for your domain programmatically
+
+Requires authentication. See [Authentication](/api-reference/authentication).
+
+---
+
+## Log an attribution event
+
+```
+POST https://asva-ai.com/api/report
+```
+
+Use this on your server when a UCP or ACP checkout is initiated — this gives the highest-confidence attribution because you *know* the session was AI-initiated.
+
+### Request
+
+```json
+{
+  "event": "ai_checkout_initiated",
+  "domain": "yourstore.com",
+  "session_id": "sess_xyz123",
+  "source": "ucp",
+  "ai_surface": "google_ai_mode",
+  "properties": {
+    "product_id": "prod_123",
+    "variant_id": "var_123_10_black",
+    "value": 12999,
+    "currency": "USD"
+  },
+  "timestamp": "2026-04-10T11:05:00Z"
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `event` | string | ✅ | Event type (see event types below) |
+| `domain` | string | ✅ | Your store domain |
+| `session_id` | string | ✅ | Session identifier from your system |
+| `source` | string | ✅ | `ucp` or `acp` |
+| `ai_surface` | string | No | Which AI surface triggered this (if known) |
+| `properties` | object | No | Additional event data |
+| `timestamp` | ISO 8601 | No | Defaults to current time |
+
+### Event types
+
+| Event | When to fire |
+|---|---|
+| `ai_checkout_initiated` | UCP or ACP checkout session created |
+| `ai_checkout_completed` | Order confirmed and paid |
+| `ai_checkout_failed` | Checkout failed (payment declined, out of stock) |
+| `ai_product_viewed` | Product viewed via AI surface (if detectable) |
+
+### Response
+
+```json
+{
+  "event_id": "evt_abc123",
+  "status": "recorded",
+  "session_classified": true,
+  "ai_source": "google_ai_mode",
+  "confidence": 0.95
+}
+```
+
+### Server-side integration example
+
+Log attribution from your UCP checkout endpoint:
+
+<CodeGroup>
+
+```javascript Node.js
+app.post('/ucp/checkout', async (req, res) => {
+  const checkout = await createCheckout(req.body)
+
+  // Log to Asva (fire and forget — don't await)
+  fetch('https://asva-ai.com/api/report', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${process.env.ASVA_API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      event: 'ai_checkout_initiated',
+      domain: 'yourstore.com',
+      session_id: checkout.id,
+      source: 'ucp',
+      properties: {
+        value: checkout.total_cents,
+        currency: checkout.currency
+      }
+    })
+  }).catch(console.error) // swallow errors; don't block checkout
+
+  res.json(checkout)
+})
+```
+
+```python Python
+import requests
+import threading
+
+def log_attribution(checkout):
+    try:
+        requests.post(
+            'https://asva-ai.com/api/report',
+            headers={'Authorization': f'Bearer {ASVA_API_KEY}'},
+            json={
+                'event': 'ai_checkout_initiated',
+                'domain': 'yourstore.com',
+                'session_id': checkout['id'],
+                'source': 'ucp',
+                'properties': {
+                    'value': checkout['total_cents'],
+                    'currency': checkout['currency']
+                }
+            },
+            timeout=2  # don't block the main request
+        )
+    except Exception:
+        pass  # attribution failure should never block checkout
+
+# In your checkout handler:
+threading.Thread(target=log_attribution, args=(checkout,)).start()
+```
+
+</CodeGroup>
+
+---
+
+## Pull attribution data
+
+```
+GET https://asva-ai.com/api/report
+```
+
+Retrieve AI commerce metrics for your domain.
+
+### Request
+
+```
+GET https://asva-ai.com/api/report?domain=yourstore.com&start=2026-03-01&end=2026-04-01&granularity=day
+```
+
+| Param | Required | Description |
+|---|---|---|
+| `domain` | ✅ | Domain to query |
+| `start` | ✅ | Start date (ISO 8601 date) |
+| `end` | ✅ | End date (ISO 8601 date) |
+| `granularity` | No | `day` (default), `week`, `month` |
+
+### Response
+
+```json
+{
+  "domain": "yourstore.com",
+  "period": {
+    "start": "2026-03-01",
+    "end": "2026-04-01"
+  },
+  "summary": {
+    "ai_sessions": 1842,
+    "ai_checkouts": 293,
+    "ai_orders": 241,
+    "ai_revenue_cents": 3124599,
+    "ai_conversion_rate": 0.131,
+    "avg_order_value_cents": 12966
+  },
+  "by_surface": {
+    "google_ai_mode": { "sessions": 1102, "orders": 149 },
+    "chatgpt": { "sessions": 487, "orders": 67 },
+    "perplexity": { "sessions": 201, "orders": 18 },
+    "other_ai": { "sessions": 52, "orders": 7 }
+  },
+  "daily": [
+    {
+      "date": "2026-03-01",
+      "sessions": 61,
+      "checkouts": 9,
+      "orders": 8,
+      "revenue_cents": 103932
+    }
+  ]
+}
+```
+
+### Code example
+
+<CodeGroup>
+
+```typescript TypeScript
+const params = new URLSearchParams({
+  domain: 'yourstore.com',
+  start: '2026-03-01',
+  end: '2026-04-01',
+  granularity: 'day'
+})
+
+const data = await fetch(`https://asva-ai.com/api/report?${params}`, {
+  headers: { Authorization: `Bearer ${process.env.ASVA_API_KEY}` }
+}).then(r => r.json())
+
+console.log(`AI Revenue: $${(data.summary.ai_revenue_cents / 100).toFixed(2)}`)
+console.log(`AI Conversion Rate: ${(data.summary.ai_conversion_rate * 100).toFixed(1)}%`)
+```
+
+```python Python
+import requests
+
+r = requests.get(
+    'https://asva-ai.com/api/report',
+    headers={'Authorization': f'Bearer {ASVA_API_KEY}'},
+    params={
+        'domain': 'yourstore.com',
+        'start': '2026-03-01',
+        'end': '2026-04-01',
+        'granularity': 'day'
+    }
+)
+data = r.json()
+print(f"AI Revenue: ${data['summary']['ai_revenue_cents'] / 100:.2f}")
+```
+
+</CodeGroup>
+
+---
+
+## Related
+
+- [Dark Traffic Detection](/attribution/dark-traffic) — how Asva identifies AI sessions
+- [GA4 Integration](/attribution/ga4-integration) — connect to your GA4 reports
+- [Attribution Model](/attribution/model) — how confidence scoring works

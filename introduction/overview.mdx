@@ -1,0 +1,74 @@
+---
+title: "Overview"
+description: "Asva AI helps brands and merchants surface dark agentic traffic, implement UCP & ACP protocols, and track which products AI recommends — so you capture the highest-converting channel in commerce."
+---
+
+## What is Asva AI?
+
+Asva AI is the developer platform for **agentic commerce**. We give engineering teams and agencies the tools, docs, and APIs to:
+
+1. **Surface dark agentic traffic** — 70%+ of AI-driven visits are mislabeled as "Direct" in GA4. Asva makes that traffic visible and attributable.
+2. **Implement UCP** — Universal Commerce Protocol lets shoppers buy directly on Google, Gemini, and other AI surfaces without leaving the experience.
+3. **Implement ACP** — Agentic Commerce Protocol lets ChatGPT and other OpenAI-powered agents initiate and complete purchases via tool calls.
+4. **Track AI commerce** — Know which products AI recommends, which surface converts, and what revenue AI drives.
+
+<CardGroup cols={2}>
+  <Card title="5-Minute Quickstart" icon="rocket" href="/introduction/quickstart">
+    Get your domain scored and your first protocol endpoint live in minutes.
+  </Card>
+  <Card title="Core Concepts" icon="book-open" href="/introduction/core-concepts">
+    Understand UCP, ACP, dark traffic, and how they fit together.
+  </Card>
+  <Card title="UCP Guide" icon="globe" href="/ucp/getting-started">
+    Implement Universal Commerce Protocol for Google AI Mode and Gemini.
+  </Card>
+  <Card title="ACP Guide" icon="robot" href="/acp/getting-started">
+    Implement Agentic Commerce Protocol for ChatGPT Instant Checkout.
+  </Card>
+</CardGroup>
+
+## Why agentic commerce matters
+
+<Note>
+ChatGPT users convert at **15.9%** on ecommerce — versus 1.76% from Google organic (Seer Interactive / FTI). AI is already the highest-converting channel. Most brands can't see it.
+</Note>
+
+The commerce funnel is shifting. Shoppers increasingly discover, evaluate, and purchase inside AI assistants — not on retailer websites. Brands that implement the right protocols now will be natively shoppable on every major AI surface. Those that don't will be invisible.
+
+## How Asva AI works
+
+```
+Your domain
+    │
+    ├─ Asva Readiness Score  →  identifies gaps in discoverability, catalog, checkout
+    ├─ Asva Manifest Generator  →  generates /.well-known/ucp in minutes
+    ├─ Attribution snippet  →  surfaces AI-sourced sessions in GA4 / your analytics
+    │
+    ├─ UCP endpoints  →  Google AI Mode, Gemini, and any UCP-compatible surface
+    └─ ACP endpoints  →  ChatGPT Instant Checkout, OpenAI-powered agents
+```
+
+## What you can build with Asva
+
+| Use case | What Asva provides |
+|---|---|
+| See your AI traffic | Attribution snippet + GA4 custom dimensions |
+| Score UCP/ACP readiness | Readiness Score API + dashboard |
+| Generate a UCP manifest | Manifest Generator API |
+| Implement UCP end-to-end | Step-by-step guides + validation tools |
+| Implement ACP end-to-end | ACP endpoint specs + validator |
+| Agency client rollouts | Multi-domain tooling + playbooks |
+
+## API overview
+
+Asva AI exposes a simple REST API:
+
+- **`POST /api/audit`** — run a Readiness Score against any domain
+- **`POST /api/manifest`** — generate a valid `.well-known/ucp` manifest
+- **`POST /api/report`** — log attribution events from your storefront
+
+All endpoints accept JSON and return JSON. See the [API Reference](/api-reference/authentication) for full details.
+
+## Feedback
+
+Found an error or missing detail in these docs? Use the thumbs-up/down on any page, or [open an issue](https://asva-ai.com/get-help).

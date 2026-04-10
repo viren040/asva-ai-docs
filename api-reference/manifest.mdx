@@ -1,0 +1,242 @@
+---
+title: "Manifest Generator API"
+description: "Generate and validate /.well-known/ucp manifests programmatically. Returns a standards-compliant manifest JSON ready to deploy."
+---
+
+## Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/manifest` | Generate a new manifest |
+| `POST` | `/api/manifest/validate` | Validate an existing manifest URL |
+
+Requires authentication. See [Authentication](/api-reference/authentication).
+
+---
+
+## Generate a manifest
+
+```
+POST https://asva-ai.com/api/manifest
+```
+
+### Request
+
+```json
+{
+  "domain": "yourstore.com",
+  "catalog_endpoint": "https://yourstore.com/api/ucp/products",
+  "checkout_endpoint": "https://yourstore.com/api/ucp/checkout",
+  "shipping_endpoint": "https://yourstore.com/api/ucp/shipping",
+  "orders_endpoint": "https://yourstore.com/api/ucp/orders",
+  "supports_search": true,
+  "supports_filters": ["category", "price_range", "availability"],
+  "supported_payment_methods": ["card", "paypal"]
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `domain` | string | ✅ | Your store domain |
+| `catalog_endpoint` | URL | ✅ | Product catalog endpoint |
+| `checkout_endpoint` | URL | ✅ | Checkout creation endpoint |
+| `shipping_endpoint` | URL | No | Shipping options endpoint |
+| `orders_endpoint` | URL | No | Order status endpoint |
+| `supports_search` | boolean | No | Whether catalog supports `?q=` search |
+| `supports_filters` | string[] | No | Filter params your catalog supports |
+| `supported_payment_methods` | string[] | No | Payment methods your checkout accepts |
+
+### Response
+
+```json
+{
+  "version": "1.0",
+  "generated_at": "2026-04-10T11:00:00Z",
+  "domain": "yourstore.com",
+  "capabilities": {
+    "product_catalog": {
+      "endpoint": "https://yourstore.com/api/ucp/products",
+      "format": "json",
+      "version": "1.0",
+      "supports_search": true,
+      "supports_filters": ["category", "price_range", "availability"]
+    },
+    "checkout": {
+      "endpoint": "https://yourstore.com/api/ucp/checkout",
+      "supported_methods": ["POST"],
+      "requires_authentication": false,
+      "version": "1.0",
+      "supported_payment_methods": ["card", "paypal"]
+    },
+    "shipping": {
+      "endpoint": "https://yourstore.com/api/ucp/shipping",
+      "supported_methods": ["POST"]
+    },
+    "orders": {
+      "endpoint": "https://yourstore.com/api/ucp/orders",
+      "supported_methods": ["GET", "POST"]
+    }
+  }
+}
+```
+
+### Deploy the manifest
+
+Save the response directly to your `/.well-known/ucp` file:
+
+```bash
+curl -s -X POST https://asva-ai.com/api/manifest \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "domain": "yourstore.com",
+    "catalog_endpoint": "https://yourstore.com/api/ucp/products",
+    "checkout_endpoint": "https://yourstore.com/api/ucp/checkout"
+  }' \
+  | jq 'del(.generated_at)' \
+  > public/.well-known/ucp
+```
+
+---
+
+## Validate an existing manifest
+
+```
+POST https://asva-ai.com/api/manifest/validate
+```
+
+### Request
+
+```json
+{
+  "url": "https://yourstore.com/.well-known/ucp"
+}
+```
+
+Or validate a manifest object directly:
+
+```json
+{
+  "manifest": {
+    "version": "1.0",
+    "capabilities": {
+      "product_catalog": { "endpoint": "https://yourstore.com/ucp/products" },
+      "checkout": { "endpoint": "https://yourstore.com/ucp/checkout" }
+    }
+  }
+}
+```
+
+### Response
+
+```json
+{
+  "valid": true,
+  "warnings": [
+    "supports_search not declared — agents will not attempt catalog search queries",
+    "shipping capability not declared — agents cannot calculate shipping before checkout"
+  ],
+  "errors": [],
+  "reachability": {
+    "manifest_url": "reachable",
+    "catalog_endpoint": "reachable",
+    "checkout_endpoint": "reachable"
+  }
+}
+```
+
+**When invalid:**
+
+```json
+{
+  "valid": false,
+  "errors": [
+    {
+      "field": "capabilities.checkout.endpoint",
+      "code": "endpoint_unreachable",
+      "message": "POST https://yourstore.com/ucp/checkout returned 404"
+    }
+  ],
+  "warnings": []
+}
+```
+
+---
+
+## Code examples
+
+<CodeGroup>
+
+```bash cURL — Generate
+curl -X POST https://asva-ai.com/api/manifest \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "domain": "yourstore.com",
+    "catalog_endpoint": "https://yourstore.com/api/ucp/products",
+    "checkout_endpoint": "https://yourstore.com/api/ucp/checkout",
+    "supports_search": true
+  }'
+```
+
+```bash cURL — Validate URL
+curl -X POST https://asva-ai.com/api/manifest/validate \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://yourstore.com/.well-known/ucp"}'
+```
+
+```typescript TypeScript
+// Generate
+const manifest = await fetch('https://asva-ai.com/api/manifest', {
+  method: 'POST',
+  headers: {
+    Authorization: `Bearer ${process.env.ASVA_API_KEY}`,
+    'Content-Type': 'application/json'
+  },
+  body: JSON.stringify({
+    domain: 'yourstore.com',
+    catalog_endpoint: 'https://yourstore.com/api/ucp/products',
+    checkout_endpoint: 'https://yourstore.com/api/ucp/checkout'
+  })
+}).then(r => r.json())
+
+// Validate
+const validation = await fetch('https://asva-ai.com/api/manifest/validate', {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${process.env.ASVA_API_KEY}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ url: 'https://yourstore.com/.well-known/ucp' })
+}).then(r => r.json())
+
+if (!validation.valid) {
+  console.error('Manifest errors:', validation.errors)
+}
+```
+
+```python Python
+import requests
+
+# Generate
+manifest = requests.post(
+    'https://asva-ai.com/api/manifest',
+    headers={'Authorization': f'Bearer {ASVA_API_KEY}'},
+    json={
+        'domain': 'yourstore.com',
+        'catalog_endpoint': 'https://yourstore.com/api/ucp/products',
+        'checkout_endpoint': 'https://yourstore.com/api/ucp/checkout'
+    }
+).json()
+
+# Save to file
+import json
+with open('public/.well-known/ucp', 'w') as f:
+    json.dump(manifest, f, indent=2)
+```
+
+</CodeGroup>
+
+## Related
+
+- [Manifest Generator tool](https://asva-ai.com/tools/manifest) — browser UI version
+- [.well-known Manifest deep dive](/ucp/manifest-deep-dive)
+- [Readiness API](/api-reference/readiness) — full domain audit

@@ -1,0 +1,183 @@
+---
+title: ".well-known/ucp Manifest"
+description: "Set up UCP capability discovery so AI agents can find your commerce capabilities. The /.well-known/ucp file is the entry point for every UCP-compatible surface."
+---
+
+## What the manifest does
+
+The `.well-known/ucp` file is a capability declaration. When a UCP-compatible AI agent (Google AI Mode, Gemini, etc.) encounters your domain, it fetches this file first to understand what your store can do. Without it, agents cannot discover or transact with you.
+
+<Warning>
+The manifest must be served at `https://yourdomain.com/.well-known/ucp` (or `.well-known/ucp.json`) with `Content-Type: application/json` and **no authentication required**.
+</Warning>
+
+## Minimal manifest
+
+The minimum valid manifest requires `product_catalog` and `checkout` capabilities:
+
+```json
+{
+  "version": "1.0",
+  "capabilities": {
+    "product_catalog": {
+      "endpoint": "https://yourstore.com/api/ucp/products"
+    },
+    "checkout": {
+      "endpoint": "https://yourstore.com/api/ucp/checkout"
+    }
+  }
+}
+```
+
+## Full manifest with all capabilities
+
+```json
+{
+  "version": "1.0",
+  "capabilities": {
+    "product_catalog": {
+      "endpoint": "https://yourstore.com/api/ucp/products",
+      "format": "json",
+      "version": "1.0",
+      "supports_search": true,
+      "supports_filters": ["category", "price", "availability"]
+    },
+    "checkout": {
+      "endpoint": "https://yourstore.com/api/ucp/checkout",
+      "supported_methods": ["POST"],
+      "requires_authentication": false,
+      "version": "1.0"
+    },
+    "shipping": {
+      "endpoint": "https://yourstore.com/api/ucp/shipping",
+      "supported_methods": ["POST"]
+    },
+    "orders": {
+      "endpoint": "https://yourstore.com/api/ucp/orders",
+      "supported_methods": ["GET", "POST"]
+    },
+    "returns": {
+      "endpoint": "https://yourstore.com/api/ucp/returns",
+      "supported_methods": ["POST"]
+    }
+  }
+}
+```
+
+## Required capabilities
+
+| Capability | Required | Description |
+|---|---|---|
+| `product_catalog` | ✅ Yes | Where agents fetch your products |
+| `checkout` | ✅ Yes | Where agents create and confirm orders |
+
+## Optional capabilities
+
+| Capability | Description |
+|---|---|
+| `shipping` | Shipping options and cost calculation |
+| `orders` | Order history and tracking |
+| `returns` | Return initiation |
+| `reviews` | Product reviews and ratings |
+
+## Hosting the manifest
+
+<Tabs>
+  <Tab title="Next.js / Vercel">
+    Create the file at `public/.well-known/ucp`:
+
+    ```bash
+    mkdir -p public/.well-known
+    # Create the manifest file
+    cat > public/.well-known/ucp << 'EOF'
+    {
+      "version": "1.0",
+      "capabilities": {
+        "product_catalog": { "endpoint": "https://yourstore.com/api/ucp/products" },
+        "checkout": { "endpoint": "https://yourstore.com/api/ucp/checkout" }
+      }
+    }
+    EOF
+    ```
+
+    Next.js serves `public/` as static files automatically.
+  </Tab>
+
+  <Tab title="Express.js">
+    ```javascript
+    app.get('/.well-known/ucp', (req, res) => {
+      res.json({
+        version: '1.0',
+        capabilities: {
+          product_catalog: { endpoint: `${process.env.BASE_URL}/api/ucp/products` },
+          checkout: { endpoint: `${process.env.BASE_URL}/api/ucp/checkout` }
+        }
+      })
+    })
+    ```
+  </Tab>
+
+  <Tab title="Shopify">
+    Use the [Manifest Generator](https://asva-ai.com/tools/manifest) to generate the file, then host it via a Shopify theme asset or a custom app proxy. See the [Shopify UCP guide](/ucp/shopify).
+  </Tab>
+
+  <Tab title="Nginx">
+    ```nginx
+    location /.well-known/ucp {
+      default_type application/json;
+      alias /var/www/html/.well-known/ucp.json;
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Common mistakes
+
+<AccordionGroup>
+  <Accordion title="404 — file not at domain root">
+    The manifest must be at `https://yourdomain.com/.well-known/ucp`, not a subdomain or subpath like `shop.yourdomain.com/.well-known/ucp`. Check your web server config maps the root domain correctly.
+  </Accordion>
+
+  <Accordion title="JSON parse error">
+    Validate your JSON before deploying. Common issues: trailing commas, unescaped quotes in strings, missing closing brackets.
+
+    ```bash
+    cat .well-known/ucp | python3 -m json.tool
+    ```
+  </Accordion>
+
+  <Accordion title="Wrong Content-Type header">
+    The response must have `Content-Type: application/json`. Some static hosts serve files as `text/plain` by default. Override this in your hosting config.
+  </Accordion>
+
+  <Accordion title="Requires authentication">
+    The `.well-known/ucp` file must be publicly accessible — no API key, no auth headers. AI agents will not authenticate to fetch capability discovery files.
+  </Accordion>
+</AccordionGroup>
+
+## Validate with Asva
+
+Use the [Manifest Generator + Validator](https://asva-ai.com/tools/manifest) to:
+- Generate a manifest from your endpoints
+- Validate an existing manifest file
+- Check that your hosted manifest is reachable
+
+Or run the API:
+
+```bash
+curl -X POST https://asva-ai.com/api/audit \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"domain": "yourstore.com", "checks": ["well_known"]}'
+```
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Product Catalog" icon="boxes-stacked" href="/ucp/product-catalog">
+    Structure your catalog endpoint correctly.
+  </Card>
+  <Card title="Checkout & Payments" icon="credit-card" href="/ucp/checkout-and-payments">
+    Implement the checkout endpoint.
+  </Card>
+</CardGroup>

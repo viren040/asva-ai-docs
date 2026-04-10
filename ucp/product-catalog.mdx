@@ -1,0 +1,192 @@
+---
+title: "Product Catalog"
+description: "Structure your UCP product catalog endpoint — attributes, variants, pricing, availability, and real-time inventory sync."
+---
+
+## Feed structure
+
+Your UCP `/ucp/products` endpoint returns a structured catalog that AI agents use to discover, compare, and recommend your products. Getting this structure right directly affects whether agents can find the right variant, show the right price, and complete a purchase.
+
+## Product object
+
+```json
+{
+  "products": [
+    {
+      "id": "prod_123",
+      "name": "Running Shoes",
+      "description": "High-performance running shoes for trail and road.",
+      "category": "Footwear",
+      "brand": "YourBrand",
+      "sku": "RUN-SHOE",
+      "url": "https://yourstore.com/products/running-shoes",
+      "images": [
+        "https://yourstore.com/images/shoes-black.jpg",
+        "https://yourstore.com/images/shoes-white.jpg"
+      ],
+      "price": {
+        "amount": 12999,
+        "currency": "USD"
+      },
+      "availability": "in_stock",
+      "variants": [
+        {
+          "id": "var_123_10_black",
+          "sku": "RUN-SHOE-10-BLK",
+          "attributes": {
+            "size": "10",
+            "color": "Black"
+          },
+          "price": {
+            "amount": 12999,
+            "currency": "USD"
+          },
+          "availability": "in_stock"
+        },
+        {
+          "id": "var_123_11_white",
+          "sku": "RUN-SHOE-11-WHT",
+          "attributes": {
+            "size": "11",
+            "color": "White"
+          },
+          "price": {
+            "amount": 12999,
+            "currency": "USD"
+          },
+          "availability": "out_of_stock"
+        }
+      ]
+    }
+  ]
+}
+```
+
+## Required fields
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | Unique, stable product identifier |
+| `name` | string | Clear, descriptive product name |
+| `description` | string | At least 50 characters for AI comprehension |
+| `price.amount` | integer | Amount in smallest currency unit (cents for USD) |
+| `price.currency` | string | ISO 4217 currency code (e.g. "USD") |
+| `availability` | string | One of `in_stock`, `out_of_stock`, `preorder`, `backorder` |
+
+## Optional but recommended fields
+
+| Field | Why it matters |
+|---|---|
+| `category` | Enables agents to filter and recommend contextually |
+| `brand` | Required for Google Merchant Center UCP path |
+| `images` | Shown to users in AI surfaces; use absolute URLs |
+| `url` | Lets agents link back to the product page |
+| `variants` | Critical for products with multiple options |
+| `sku` | Simplifies order reconciliation in your systems |
+
+## Variants
+
+Every product with options (size, color, material, etc.) must expose variants explicitly. Agents cannot infer variants from a base product alone.
+
+<Warning>
+If a user asks "do these come in size 11 white?" and your catalog doesn't have explicit variant objects, the agent cannot answer correctly — and cannot complete the checkout.
+</Warning>
+
+Each variant must have:
+- A unique `id`
+- Its own `price` (may differ from the base)
+- Its own `availability` status
+- `attributes` describing what makes it distinct
+
+## Pricing
+
+Prices must be in the **smallest currency unit** — cents for USD, pence for GBP, paisa for INR:
+
+```json
+// $129.99 USD
+{ "amount": 12999, "currency": "USD" }
+
+// ₹4,999 INR
+{ "amount": 499900, "currency": "INR" }
+```
+
+<Tip>
+Cache prices for a maximum of 5 minutes. Stale prices shown by an AI agent and then rejected at checkout create a broken experience and lower conversion.
+</Tip>
+
+## Availability statuses
+
+| Status | Meaning |
+|---|---|
+| `in_stock` | Available to purchase now |
+| `out_of_stock` | Not available; do not offer to agents |
+| `preorder` | Available for pre-order; include expected ship date |
+| `backorder` | Currently unavailable but can be ordered |
+
+## Pagination for large catalogs
+
+For catalogs with more than 100 products, implement pagination:
+
+```json
+{
+  "products": [...],
+  "pagination": {
+    "page": 1,
+    "per_page": 100,
+    "total": 4820,
+    "next": "https://yourstore.com/ucp/products?page=2"
+  }
+}
+```
+
+## Search and filtering
+
+If your manifest declares `"supports_search": true`, agents can query your catalog:
+
+```bash
+GET /ucp/products?q=running+shoes&category=footwear&max_price=150&availability=in_stock
+```
+
+Implement query parameters for:
+- `q` — keyword search
+- `category` — category filter
+- `min_price` / `max_price` — price range (in cents)
+- `availability` — filter by stock status
+
+## Common issues
+
+<AccordionGroup>
+  <Accordion title="Missing variants causes checkout failure">
+    If a user selects "size 10 black" and your catalog only has a base `prod_123` without variant objects, the agent cannot pass a `variant_id` to checkout. Always expose variants for any product with options.
+  </Accordion>
+
+  <Accordion title="Stale availability causes abandoned carts">
+    If a product shows as `in_stock` in your catalog but is actually sold out, the checkout will fail after the user has already committed to the purchase. Sync inventory within 5 minutes of any change.
+  </Accordion>
+
+  <Accordion title="Prices in dollars instead of cents">
+    A price of `129` will be interpreted as $1.29, not $129. Always use the smallest currency unit.
+  </Accordion>
+</AccordionGroup>
+
+## Validate your catalog
+
+Use the [Readiness Score tool](https://asva-ai.com/tools/readiness) to check catalog health, or run via API:
+
+```bash
+curl -X POST https://asva-ai.com/api/audit \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"domain": "yourstore.com", "checks": ["catalog"]}'
+```
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Checkout & Payments" icon="credit-card" href="/ucp/checkout-and-payments">
+    Handle purchases with the checkout endpoint.
+  </Card>
+  <Card title="Feed Specs & Formatting" icon="table" href="/guides/feed-specs">
+    Prepare feeds for Google Merchant Center and ACP.
+  </Card>
+</CardGroup>

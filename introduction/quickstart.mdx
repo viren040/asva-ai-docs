@@ -1,0 +1,219 @@
+---
+title: "Quickstart"
+description: "Get your domain scored, your UCP manifest published, and attribution running in under 5 minutes."
+---
+
+## Before you start
+
+You need:
+- Your store domain (e.g. `yourstore.com`)
+- An Asva AI API key — get one at [asva-ai.com/get-help](https://asva-ai.com/get-help)
+- Ability to host a file at `/.well-known/ucp` on your domain
+
+Set your API key as an environment variable:
+
+```bash
+export ASVA_API_KEY="asva_live_..."
+```
+
+---
+
+## Step 1: Run a Readiness Score
+
+Check what's currently missing on your domain before implementing anything.
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://asva-ai.com/api/audit \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"domain": "yourstore.com"}'
+```
+
+```typescript TypeScript
+import Asva from '@asva-ai/sdk'
+
+const client = new Asva({ apiKey: process.env.ASVA_API_KEY })
+
+const result = await client.audit.run({
+  domain: 'yourstore.com'
+})
+
+console.log(result.score)        // overall readiness score 0-100
+console.log(result.gaps)         // array of issues to fix
+```
+
+```python Python
+import asva_ai
+
+client = asva_ai.Asva(api_key=os.environ["ASVA_API_KEY"])
+
+result = client.audit.run(domain="yourstore.com")
+print(result.score)
+print(result.gaps)
+```
+
+</CodeGroup>
+
+**Response example:**
+
+```json
+{
+  "domain": "yourstore.com",
+  "score": 42,
+  "grade": "C",
+  "gaps": [
+    { "id": "well_known_missing", "severity": "critical", "label": ".well-known/ucp not found" },
+    { "id": "product_schema_incomplete", "severity": "high", "label": "Product JSON-LD schema missing on 6 pages" },
+    { "id": "dark_traffic_untracked", "severity": "medium", "label": "Asva attribution snippet not detected" }
+  ],
+  "breakdown": {
+    "discoverability": 60,
+    "catalog": 45,
+    "checkout": 30,
+    "attribution": 0
+  }
+}
+```
+
+---
+
+## Step 2: Generate your UCP manifest
+
+Generate a compliant `.well-known/ucp` manifest for your domain.
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://asva-ai.com/api/manifest \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "domain": "yourstore.com",
+    "catalog_endpoint": "https://yourstore.com/api/ucp/products",
+    "checkout_endpoint": "https://yourstore.com/api/ucp/checkout"
+  }'
+```
+
+```typescript TypeScript
+const manifest = await client.manifest.generate({
+  domain: 'yourstore.com',
+  catalogEndpoint: 'https://yourstore.com/api/ucp/products',
+  checkoutEndpoint: 'https://yourstore.com/api/ucp/checkout'
+})
+
+// Write to /.well-known/ucp
+fs.writeFileSync('.well-known/ucp', JSON.stringify(manifest, null, 2))
+```
+
+```python Python
+manifest = client.manifest.generate(
+    domain="yourstore.com",
+    catalog_endpoint="https://yourstore.com/api/ucp/products",
+    checkout_endpoint="https://yourstore.com/api/ucp/checkout"
+)
+```
+
+</CodeGroup>
+
+**Response (your manifest file):**
+
+```json
+{
+  "version": "1.0",
+  "domain": "yourstore.com",
+  "capabilities": {
+    "product_catalog": {
+      "endpoint": "https://yourstore.com/api/ucp/products",
+      "format": "json",
+      "version": "1.0"
+    },
+    "checkout": {
+      "endpoint": "https://yourstore.com/api/ucp/checkout",
+      "supported_methods": ["POST"],
+      "version": "1.0"
+    }
+  }
+}
+```
+
+<Warning>
+Host this JSON at `https://yourstore.com/.well-known/ucp` with `Content-Type: application/json` and public access (no auth). This is how Google AI Mode and other agents discover your capabilities.
+</Warning>
+
+---
+
+## Step 3: Publish the manifest
+
+Upload the manifest to your web server:
+
+```bash
+# If you're on a static host / Vercel / Netlify
+mkdir -p public/.well-known
+curl https://asva-ai.com/api/manifest \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"domain":"yourstore.com","catalog_endpoint":"...","checkout_endpoint":"..."}' \
+  -o public/.well-known/ucp
+```
+
+Verify it's live:
+
+```bash
+curl https://yourstore.com/.well-known/ucp
+# Should return your manifest JSON
+```
+
+---
+
+## Step 4: Install the attribution snippet
+
+Add this snippet to your storefront `<head>` to surface AI-sourced sessions in GA4:
+
+```html
+<!-- Asva AI Attribution -->
+<script>
+  (function(w,d,s,l,i){w[l]=w[l]||[];
+  w[l].push({'asva.start': new Date().getTime(), event:'asva.js'});
+  var f=d.getElementsByTagName(s)[0],
+  j=d.createElement(s),dl=l!='asvaLayer'?'&l='+l:'';
+  j.async=true;j.src='https://cdn.asva-ai.com/attribution.js?id='+i+dl;
+  f.parentNode.insertBefore(j,f);
+  })(window,document,'script','asvaLayer','YOUR_PROPERTY_ID');
+</script>
+```
+
+Replace `YOUR_PROPERTY_ID` with the property ID from your Asva dashboard.
+
+---
+
+## Step 5: Re-run the score to confirm
+
+```bash
+curl -X POST https://asva-ai.com/api/audit \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"domain": "yourstore.com"}'
+```
+
+A passing UCP manifest + attribution snippet should bring your score above 60.
+
+---
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Implement UCP endpoints" icon="plug" href="/ucp/getting-started">
+    Build the catalog and checkout endpoints that back your manifest.
+  </Card>
+  <Card title="Implement ACP for ChatGPT" icon="robot" href="/acp/getting-started">
+    Add ChatGPT Instant Checkout support via Agentic Commerce Protocol.
+  </Card>
+  <Card title="Set up Attribution" icon="chart-line" href="/attribution/dark-traffic">
+    See your AI-sourced traffic in GA4 and your own analytics.
+  </Card>
+  <Card title="API Reference" icon="code" href="/api-reference/authentication">
+    Full API docs — auth, readiness, manifest, attribution.
+  </Card>
+</CardGroup>

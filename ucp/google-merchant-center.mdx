@@ -1,0 +1,125 @@
+---
+title: "Google Merchant Center Guide"
+description: "Implement UCP using Google's path — Merchant Center feed requirements, Business Profile setup, and endpoint development for Google AI Mode and Gemini."
+---
+
+## Overview
+
+Google's UCP path builds on your existing Merchant Center infrastructure. If you already have a Merchant Center feed, you're 40–50% of the way there. This guide covers what you need to add to become fully UCP-capable on Google AI Mode and Gemini.
+
+## Prerequisites
+
+- Active Google Merchant Center account
+- Product feed in Google's supported format
+- Domain with HTTPS
+- Ability to host `/.well-known/ucp` at your domain root
+
+## Step 1: Audit your product feed
+
+Google AI Mode requires higher-quality product data than standard Shopping ads. Run the Readiness Score first to see where your feed stands:
+
+```bash
+curl -X POST https://asva-ai.com/api/audit \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"domain": "yourstore.com", "checks": ["feed", "merchant_center"]}'
+```
+
+**Feed requirements for UCP / AI Mode:**
+
+| Field | Required | Notes |
+|---|---|---|
+| `id` | ✅ | Stable, unique product ID |
+| `title` | ✅ | Clear, descriptive — avoid keyword stuffing |
+| `description` | ✅ | Min 150 characters for AI comprehension |
+| `link` | ✅ | Canonical product URL |
+| `image_link` | ✅ | High-res, publicly accessible |
+| `price` | ✅ | Accurate, in format `129.99 USD` |
+| `availability` | ✅ | `in stock`, `out of stock`, `preorder` |
+| `brand` | ✅ | Required for most categories |
+| `gtin` | Recommended | Improves match quality |
+| `product_type` | Recommended | Google product taxonomy |
+
+<Tip>
+Use the [Readiness Score](https://asva-ai.com/tools/readiness) to get a specific list of feed gaps for your domain — it pulls from your live feed and flags missing or malformed fields.
+</Tip>
+
+## Step 2: Link your Business Profile
+
+Connect your Merchant Center account to your Google Business Profile so your store can be discovered in AI Mode local and contextual results. In Merchant Center:
+
+1. Go to **Settings → Business information**
+2. Click **Verify** next to your business profile
+3. Complete phone or postcard verification if not already done
+
+## Step 3: Publish your UCP manifest
+
+Create `/.well-known/ucp` on your domain:
+
+```json
+{
+  "version": "1.0",
+  "capabilities": {
+    "product_catalog": {
+      "endpoint": "https://yourstore.com/api/ucp/products",
+      "format": "json",
+      "supports_search": true
+    },
+    "checkout": {
+      "endpoint": "https://yourstore.com/api/ucp/checkout",
+      "supported_methods": ["POST"]
+    }
+  }
+}
+```
+
+Generate this automatically: [asva-ai.com/tools/manifest](https://asva-ai.com/tools/manifest)
+
+## Step 4: Implement UCP endpoints
+
+Even if your Merchant Center feed is perfect, Google AI Mode requires your checkout endpoint to be live for transactional capabilities. At minimum:
+
+- `GET /ucp/products` — catalog (can mirror your Merchant Center feed format)
+- `POST /ucp/checkout` — cart creation and order confirmation
+
+See [UCP Getting Started](/ucp/getting-started) for full endpoint specs.
+
+## Step 5: Validate and submit
+
+Run the full Readiness Score audit to confirm everything is in order:
+
+```bash
+curl -X POST https://asva-ai.com/api/audit \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"domain": "yourstore.com"}'
+```
+
+Then in Google Merchant Center:
+1. Go to **Products → Feeds**
+2. Click the feed and run **Fetch now**
+3. Check **Diagnostics** for UCP-specific errors
+4. Submit for verification if prompted
+
+## Common issues
+
+<AccordionGroup>
+  <Accordion title="Feed approved but no AI Mode exposure">
+    Approval in standard Shopping doesn't guarantee AI Mode placement. AI Mode has stricter data quality requirements. Check the Diagnostics tab for AI Mode-specific warnings and use the Readiness Score.
+  </Accordion>
+
+  <Accordion title=".well-known/ucp returns 404">
+    Ensure the file is at the domain root (`yourstore.com/.well-known/ucp`) and not at a subdomain. Some hosting platforms require explicit routing for `.well-known` paths.
+  </Accordion>
+
+  <Accordion title="Checkout endpoint timing out">
+    Cart creation should respond within 3 seconds. Google AI Mode may time out and fall back to a non-transactional result if your endpoint is too slow. Optimize database queries and use connection pooling.
+  </Accordion>
+</AccordionGroup>
+
+## Related
+
+- [UCP Getting Started](/ucp/getting-started)
+- [.well-known Manifest](/ucp/well-known)
+- [Shopify UCP Guide](/ucp/shopify)
+- [UCP vs ACP on asva-ai.com](https://asva-ai.com/ucp-vs-acp)

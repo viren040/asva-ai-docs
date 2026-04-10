@@ -1,0 +1,152 @@
+---
+title: "ACP Checkout Guide"
+description: "Technical guide to implementing ACP endpoints and webhooks for ChatGPT Instant Checkout — from endpoint setup to production go-live."
+---
+
+## Overview
+
+This guide is for the final production step: wiring up webhooks, confirming idempotency behavior, and running the go-live checklist for your ACP Instant Checkout integration.
+
+## Required endpoints
+
+You need three endpoints for a complete ACP implementation:
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/acp/checkout/create` | POST | Create or open a checkout session |
+| `/acp/checkout/:id/update` | PATCH | Update cart or session (shipping, items) |
+| `/acp/checkout/:id/complete` | POST | Complete the purchase and return confirmation |
+
+These map directly to the `initiate_checkout` and `confirm_purchase` tool calls in ChatGPT.
+
+## Webhooks
+
+Configure webhooks so your backend receives real-time events from your PSP after order completion:
+
+```javascript
+// Stripe webhook handler
+app.post('/webhooks/stripe', express.raw({ type: 'application/json' }), async (req, res) => {
+  const sig = req.headers['stripe-signature']
+  const event = stripe.webhooks.constructEvent(req.body, sig, process.env.STRIPE_WEBHOOK_SECRET)
+
+  switch (event.type) {
+    case 'payment_intent.succeeded':
+      await fulfillOrder(event.data.object.metadata.order_id)
+      break
+    case 'payment_intent.payment_failed':
+      await markOrderFailed(event.data.object.metadata.order_id)
+      break
+  }
+
+  res.json({ received: true })
+})
+```
+
+**Webhook events to handle:**
+
+| Event | Action |
+|---|---|
+| `payment_intent.succeeded` | Fulfill order, update status to `confirmed` |
+| `payment_intent.payment_failed` | Mark order failed, allow retry |
+| `charge.dispute.created` | Flag order for review |
+
+## Idempotency
+
+Idempotency is critical for ACP. If an agent retries a request (network timeout, ambiguous response), you must return the same result instead of creating a duplicate order.
+
+```javascript
+// Middleware to handle idempotency
+async function idempotencyMiddleware(req, res, next) {
+  const key = req.headers['idempotency-key'] || req.body.idempotency_key
+
+  if (!key) return next() // not required on updates
+
+  const cached = await redis.get(`idem:${key}`)
+  if (cached) {
+    return res.json(JSON.parse(cached)) // return cached response
+  }
+
+  // Capture response before sending
+  const originalJson = res.json.bind(res)
+  res.json = (body) => {
+    redis.setex(`idem:${key}`, 3600, JSON.stringify(body)) // cache for 1 hour
+    return originalJson(body)
+  }
+
+  next()
+}
+
+app.post('/acp/checkout/complete', idempotencyMiddleware, async (req, res) => {
+  // ... complete checkout
+})
+```
+
+## Production checklist
+
+<Steps>
+  <Step title="Staging validation">
+    Run the full checkout flow in staging with Stripe test tokens:
+    - `tok_visa` — succeeds
+    - `tok_chargeDeclined` — payment declined
+    - `tok_cvcCheckFail` — CVC failure
+
+    Validate all states and error responses.
+  </Step>
+
+  <Step title="Load testing">
+    Confirm your endpoints handle concurrent checkout requests without race conditions. Pay special attention to inventory depletion — two agents should not be able to purchase the last unit simultaneously.
+
+    ```bash
+    # Run 50 concurrent checkout creates
+    ab -n 200 -c 50 -T application/json \
+      -p checkout_payload.json \
+      https://yourstore.com/acp/checkout/create
+    ```
+  </Step>
+
+  <Step title="Webhook verification">
+    Verify all Stripe webhook events are received and processed correctly in staging before going live. Use the Stripe CLI to replay events:
+
+    ```bash
+    stripe listen --forward-to localhost:3000/webhooks/stripe
+    stripe trigger payment_intent.succeeded
+    ```
+  </Step>
+
+  <Step title="Register with OpenAI">
+    Register your ACP tools in the OpenAI platform (when using GPT Actions) or pass them dynamically via the function calling API. Test in ChatGPT's sandbox environment.
+  </Step>
+
+  <Step title="Run Asva validation">
+    Use the [ACP Validator](https://asva-ai.com/tools/acp-validator) for an automated check of all endpoint schemas and response shapes.
+
+    ```bash
+    curl -X POST https://asva-ai.com/api/audit \
+      -H "Authorization: Bearer $ASVA_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"domain": "yourstore.com", "checks": ["acp"]}'
+    ```
+  </Step>
+
+  <Step title="Go live">
+    Switch to Stripe live keys (or your PSP's production credentials), deploy, and monitor:
+    - Order success rate (target > 95%)
+    - Checkout session expiry rate (should be < 5%)
+    - Payment failure rate (flag if > 10%)
+    - Webhook delivery success rate (target 100%)
+  </Step>
+</Steps>
+
+## Monitoring
+
+Set up alerts for:
+- Checkout completion rate dropping below 90%
+- P95 checkout completion latency exceeding 5 seconds
+- Webhook delivery failures
+- Payment failure spikes
+
+## Related
+
+- [ACP Endpoints](/acp/endpoints)
+- [ACP Implementation](/acp/implementation)
+- [Razorpay Agentic Payments](/guides/razorpay) — India UPI path

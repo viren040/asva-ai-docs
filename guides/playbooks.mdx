@@ -1,0 +1,131 @@
+---
+title: "Implementation Playbooks"
+description: "Scenario-based guides for implementing UCP and ACP. Choose your path and follow step-by-step integration guidance."
+---
+
+## Choose your playbook
+
+Use these scenario-based guides to implement agentic commerce. Each playbook links to the specific docs and tools you need for your situation.
+
+<CardGroup cols={2}>
+  <Card title="UCP via Google Merchant Center" icon="google" href="/ucp/google-merchant-center">
+    Feed requirements, Business Profile setup, and endpoint development for Google AI Mode.
+  </Card>
+  <Card title="UCP on Shopify" icon="shopify" href="/ucp/shopify">
+    Enable UCP using Shopify's native support, Checkout Kit, or a custom manifest.
+  </Card>
+  <Card title="ACP Instant Checkout" icon="robot" href="/acp/checkout-guide">
+    Implement the required ACP endpoints and webhooks for ChatGPT checkout.
+  </Card>
+  <Card title="Feed Specs & Formatting" icon="table" href="/guides/feed-specs">
+    Prepare and submit product feeds for UCP/ACP submission.
+  </Card>
+</CardGroup>
+
+---
+
+## Playbook 1: Implement UCP via Google
+
+**Who this is for:** Brands and merchants that already have or can create a Google Merchant Center account.
+
+**What you'll build:**
+- Clean product feed meeting Google AI Mode requirements
+- `/.well-known/ucp` manifest
+- Catalog and checkout endpoints
+
+**Time estimate:** 1–3 days for a developer; 2–4 hours with Shopify native UCP.
+
+**Start here:** [Google Merchant Center Guide](/ucp/google-merchant-center)
+
+---
+
+## Playbook 2: UCP on Shopify
+
+**Who this is for:** Shopify merchants (any plan) who want to enable UCP without custom engineering.
+
+**What you'll build:**
+- UCP manifest via Shopify Admin or a custom app
+- Checkout Kit-backed checkout endpoints (or native UCP settings)
+
+**Time estimate:** 1–4 hours for native UCP; 1–2 days for a custom implementation.
+
+**Start here:** [Shopify UCP Guide](/ucp/shopify)
+
+---
+
+## Playbook 3: ACP Instant Checkout
+
+**Who this is for:** Brands that want ChatGPT Instant Checkout — purchases completed inside the ChatGPT conversation.
+
+**What you'll build:**
+- Three ACP tool definitions
+- `/acp/checkout/create`, `/update`, and `/complete` endpoints
+- Webhook handlers for order fulfillment
+- Idempotency layer
+
+**Time estimate:** 2–5 days for a full ACP implementation.
+
+**Start here:** [ACP Getting Started](/acp/getting-started)
+
+---
+
+## Playbook 4: Implement both UCP + ACP
+
+**Who this is for:** Brands that want maximum coverage — Google AI Mode + ChatGPT.
+
+**Recommended order:**
+
+<Steps>
+  <Step title="Start with UCP">
+    UCP via Google Merchant Center is the fastest path to meaningful traffic because Google AI Mode has the largest reach. It also builds the catalog and checkout infrastructure that ACP will reuse.
+  </Step>
+
+  <Step title="Add the Asva attribution snippet">
+    Once UCP traffic starts flowing from Google, install the attribution snippet so you can measure it in GA4.
+  </Step>
+
+  <Step title="Add ACP">
+    Extend your checkout endpoints to support the ACP state machine. Since your UCP catalog and checkout are already live, this mostly means adding the tool definitions and idempotency layer.
+  </Step>
+</Steps>
+
+**Total time estimate:** 3–7 days.
+
+---
+
+## Playbook 5: Agency multi-client rollout
+
+**Who this is for:** Agencies implementing agentic commerce for multiple clients simultaneously.
+
+**Recommended approach:**
+
+1. **Run Readiness Scores first** for all clients via the API to prioritize by readiness gap
+2. **Template the manifest** — generate a base manifest and customize per domain
+3. **Standardize the stack** — pick one PSP (Stripe) and one implementation pattern; document it as your internal playbook
+4. **Measure with Asva** — use the Attribution API to pull multi-client dashboards
+
+```bash
+# Batch readiness audit for multiple domains
+for domain in client1.com client2.com client3.com; do
+  curl -X POST https://asva-ai.com/api/audit \
+    -H "Authorization: Bearer $ASVA_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "{\"domain\": \"$domain\"}" \
+    | jq "{domain: .domain, score: .score, critical_gaps: [.gaps[] | select(.severity == \"critical\")]}"
+done
+```
+
+3. **Deploy manifest templates** — use a shared script to deploy manifests across client domains
+4. **Validate all clients** — run the Readiness Score for each client after implementation
+
+---
+
+## After choosing a playbook
+
+Once you've completed your chosen implementation:
+
+1. **Run the Readiness Score** to get a final validation: [asva-ai.com/tools/readiness](https://asva-ai.com/tools/readiness)
+2. **Install the attribution snippet** to start measuring AI commerce
+3. **Set up GA4 custom dimensions** to track AI traffic in your existing reports
+
+See: [GA4 Integration](/attribution/ga4-integration)

@@ -1,0 +1,181 @@
+---
+title: "ACP Instant Checkout"
+description: "UX patterns, failure state handling, and security considerations for ACP Instant Checkout — completing purchases inside ChatGPT without leaving the conversation."
+---
+
+## What Instant Checkout means
+
+ACP Instant Checkout enables a user to discover and purchase a product inside a single ChatGPT conversation. No redirect to a checkout page. No leaving the app. The agent handles product discovery, cart creation, payment initiation, and order confirmation as tool calls — the user just confirms.
+
+## Conversation patterns
+
+### Pattern 1: Direct purchase
+
+```
+User: "I want to buy those running shoes you showed me"
+
+ChatGPT:
+  → calls initiate_checkout(product_id: "prod_123", quantity: 1)
+  → "Here's your order summary:
+       Running Shoes – Size 10 Black – $129.99
+       Standard Shipping – $5.99
+       Total – $135.98
+
+     Shall I complete the purchase with your Visa ending 4242?"
+
+User: "Yes"
+
+ChatGPT:
+  → calls confirm_purchase(checkout_id: "chk_abc", payment_token: "tok_...")
+  → "Done! Order ORD-XYZ placed. Estimated delivery: April 17."
+```
+
+### Pattern 2: Comparison shopping
+
+```
+User: "Show me running shoes under $150"
+
+ChatGPT:
+  → calls search_products(query: "running shoes", max_price: 150)
+  → Presents 3 options with prices
+
+User: "I'll take the second one, size 10"
+
+ChatGPT:
+  → calls initiate_checkout(product_id: "prod_456", variant_id: "var_10_black", quantity: 1)
+  → Shows purchase summary
+  → User confirms → Order placed
+```
+
+### Pattern 3: Reorder
+
+```
+User: "Reorder my last purchase"
+
+ChatGPT:
+  → calls get_order_history()  [optional tool]
+  → Retrieves last order
+  → calls initiate_checkout with previous items
+  → User confirms → Order placed
+```
+
+## Failure state handling
+
+Your API must return structured errors that ChatGPT can relay clearly to the user.
+
+### Payment declined
+
+```json
+{
+  "error": {
+    "code": "payment_declined",
+    "message": "Your card was declined. Please try a different payment method.",
+    "retryable": true,
+    "suggested_action": "update_payment_method"
+  }
+}
+```
+
+ChatGPT should: inform the user, offer to retry with the same card, or suggest using a different payment method.
+
+### Out of stock at confirmation
+
+```json
+{
+  "error": {
+    "code": "out_of_stock",
+    "message": "Running Shoes — Size 10 Black sold out while your order was being processed.",
+    "alternatives": [
+      { "id": "prod_456", "name": "Trail Runner Pro", "price": "$134.99" }
+    ],
+    "retryable": false
+  }
+}
+```
+
+ChatGPT should: apologize, present alternatives if available, offer to waitlist the item.
+
+### Invalid shipping address
+
+```json
+{
+  "error": {
+    "code": "invalid_address",
+    "message": "We couldn't validate the shipping address. Please check the ZIP code.",
+    "fields": ["zip"],
+    "retryable": true
+  }
+}
+```
+
+ChatGPT should: ask the user to confirm or correct the flagged fields.
+
+### Checkout session expired
+
+```json
+{
+  "error": {
+    "code": "session_expired",
+    "message": "Your checkout session expired. Starting a new one.",
+    "retryable": true
+  }
+}
+```
+
+ChatGPT should: automatically create a new checkout session with the same items.
+
+## Purchase summary requirements
+
+Always include a clear purchase summary before calling `confirm_purchase`. The agent must surface:
+
+| Field | Required | Example |
+|---|---|---|
+| Product name + variant | ✅ | "Running Shoes — Size 10 Black" |
+| Quantity | ✅ | "× 1" |
+| Unit price | ✅ | "$129.99" |
+| Shipping cost + method | ✅ | "Standard Shipping — $5.99" |
+| Tax | ✅ | "Tax — $11.70" |
+| **Total** | ✅ | **"$147.68"** |
+| Delivery estimate | Recommended | "Arrives April 17" |
+| Payment method | ✅ | "Visa ending 4242" |
+
+## Security considerations
+
+### Explicit confirmation required
+
+<Warning>
+Never auto-confirm a purchase without a clear, affirmative user response. The user must explicitly say "yes", "confirm", "place the order", or equivalent. Ambiguous responses should trigger clarification, not a purchase.
+</Warning>
+
+### Rate limiting
+
+Implement per-user rate limits on checkout and confirmation endpoints:
+- Max 5 checkout initiations per user per hour
+- Max 3 confirmation attempts per checkout session
+- Flag unusual patterns (same item, multiple rapid attempts)
+
+### Authentication
+
+- Verify user identity through OpenAI's user identity API when available
+- Use short-lived checkout session tokens (15-minute expiry)
+- Log all purchase attempts with user ID, timestamp, and IP
+
+## UX checklist
+
+- [ ] Purchase summary is shown before any confirmation
+- [ ] User must explicitly confirm before purchase completes
+- [ ] All error messages are human-readable
+- [ ] Alternatives are suggested when a product is unavailable
+- [ ] Order confirmation includes order ID and delivery estimate
+- [ ] Cancellation is possible before confirmation
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="UCP Checkout" icon="globe" href="/ucp/checkout-and-payments">
+    UCP checkout flow for Google AI Mode and Gemini.
+  </Card>
+  <Card title="ACP Endpoints" icon="plug" href="/acp/endpoints">
+    Full endpoint schema and response shapes.
+  </Card>
+</CardGroup>

@@ -1,0 +1,105 @@
+---
+title: "UCP Implementation Overview"
+description: "End-to-end UCP implementation checklist — from feed setup and capability discovery to checkout and post-purchase hooks."
+---
+
+## Implementation checklist
+
+Use this as your go-to reference when implementing UCP from scratch or auditing an existing integration.
+
+### Pre-implementation
+
+- [ ] Domain has HTTPS configured
+- [ ] Google Merchant Center account is active (or eligibility confirmed)
+- [ ] Product feed exists in a machine-readable format (JSON, XML)
+- [ ] Checkout infrastructure (PSP integration) is in place
+- [ ] Policy pages are live (returns, privacy, shipping)
+
+### Capability discovery
+
+- [ ] `/.well-known/ucp` is hosted at the domain root
+- [ ] File is valid JSON (no trailing commas, correct syntax)
+- [ ] `Content-Type: application/json` header is set
+- [ ] File is publicly accessible (no auth)
+- [ ] Both `product_catalog` and `checkout` capabilities are declared
+
+### Catalog
+
+- [ ] `/ucp/products` endpoint returns valid product objects
+- [ ] Each product has `id`, `name`, `description`, `price`, `availability`
+- [ ] Products with multiple options have explicit variant objects
+- [ ] Prices are in smallest currency unit (cents)
+- [ ] Availability statuses use the correct enum values
+- [ ] Images are absolute HTTPS URLs
+
+### Checkout
+
+- [ ] `POST /ucp/checkout` accepts cart + address and returns shipping options
+- [ ] `POST /ucp/checkout/:id/confirm` accepts payment token and places order
+- [ ] Inventory re-validated at confirmation time
+- [ ] Structured error responses for payment failure, out-of-stock, invalid address
+- [ ] Idempotency keys supported
+- [ ] Session expiry is set and returned in cart response
+
+### Post-purchase
+
+- [ ] Order status endpoint (`GET /ucp/orders/:id`) is implemented
+- [ ] Fulfillment and tracking updates are sent
+- [ ] Returns/cancellations endpoint is available (recommended)
+
+## Implementation steps
+
+<Steps>
+  <Step title="Implement capability discovery">
+    Start with `/.well-known/ucp`. This is the fastest path to partial readiness — even before your catalog and checkout are live, publishing a manifest with your planned endpoints lets Google index your domain as UCP-capable.
+
+    See: [.well-known Manifest](/ucp/well-known)
+  </Step>
+
+  <Step title="Expose catalog endpoints">
+    Build the `/ucp/products` endpoint. Focus on getting the data shape right: variants, pricing in cents, correct availability enums. Validate with the [Readiness Score](https://asva-ai.com/tools/readiness).
+
+    See: [Product Catalog](/ucp/product-catalog)
+  </Step>
+
+  <Step title="Implement checkout endpoints">
+    Build cart creation (`POST /ucp/checkout`) and order confirmation (`POST /ucp/checkout/:id/confirm`). Integrate your PSP for payment processing.
+
+    See: [Checkout & Payments](/ucp/checkout-and-payments)
+  </Step>
+
+  <Step title="Add post-purchase hooks">
+    Implement order status (`GET /ucp/orders/:id`) and configure fulfillment webhooks. This ensures users get tracking updates inside the AI experience.
+  </Step>
+
+  <Step title="Validate and go live">
+    Run the full Readiness Score audit. Fix any critical or high-severity gaps. Submit to Google Merchant Center if using the Google path.
+
+    API: `POST https://asva-ai.com/api/audit`
+  </Step>
+</Steps>
+
+## Validation reference
+
+| Check | Tool | Endpoint |
+|---|---|---|
+| Full readiness audit | [Readiness Score](https://asva-ai.com/tools/readiness) | `POST /api/audit` |
+| Manifest generation + validation | [Manifest Generator](https://asva-ai.com/tools/manifest) | `POST /api/manifest` |
+| Feed quality check | Built into Readiness Score | — |
+
+## Choose your implementation path
+
+<CardGroup cols={2}>
+  <Card title="Google Merchant Center" icon="google" href="/ucp/google-merchant-center">
+    The recommended path for most brands. Leverages existing Merchant Center feeds.
+  </Card>
+  <Card title="Shopify" icon="shopify" href="/ucp/shopify">
+    Native UCP on Shopify — fastest path for Shopify merchants.
+  </Card>
+  <Card title="Custom / Headless" icon="code" href="/ucp/getting-started">
+    Build UCP endpoints on any stack. Full control.
+  </Card>
+  <Card title="Agency rollout" icon="building" href="/guides/playbooks">
+    Multi-client playbook for agencies implementing UCP at scale.
+  </Card>
+</CardGroup>

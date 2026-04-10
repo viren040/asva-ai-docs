@@ -1,0 +1,183 @@
+---
+title: "Shopify UCP Guide"
+description: "Enable UCP on your Shopify store using Checkout Kit, native UCP settings, or a custom manifest. Fastest path for Shopify merchants."
+---
+
+## Overview
+
+Shopify has announced native UCP support. Depending on your Shopify plan and version, you can enable UCP directly from the admin panel, or implement a custom manifest. This guide covers both paths.
+
+## Option 1: Native Shopify UCP (recommended)
+
+If UCP is available on your plan, it's the fastest path:
+
+1. Go to your Shopify Admin → **Settings → Checkout**
+2. Look for **AI Commerce** or **Universal Commerce Protocol** settings
+3. Enable UCP and follow the setup wizard
+4. Shopify will automatically expose your product catalog and checkout endpoints
+
+<Note>
+Native UCP availability varies by Shopify plan and region. If you don't see the setting, use Option 2 (custom manifest) below.
+</Note>
+
+## Option 2: Custom manifest via Checkout Kit
+
+If native UCP isn't available or you need more control, implement a custom manifest:
+
+### Step 1: Generate your manifest
+
+Use the [Manifest Generator](https://asva-ai.com/tools/manifest) or build it manually:
+
+```json
+{
+  "version": "1.0",
+  "capabilities": {
+    "product_catalog": {
+      "endpoint": "https://yourshop.myshopify.com/api/ucp/products"
+    },
+    "checkout": {
+      "endpoint": "https://yourshop.myshopify.com/api/ucp/checkout"
+    }
+  }
+}
+```
+
+### Step 2: Host the manifest
+
+You have two options to host `/.well-known/ucp` on Shopify:
+
+<Tabs>
+  <Tab title="Via a Shopify app">
+    Create a simple Shopify app (or use an existing one) that serves a route handler:
+
+    ```javascript
+    // routes/well-known.ucp.js
+    export async function loader({ request }) {
+      return new Response(JSON.stringify({
+        version: "1.0",
+        capabilities: {
+          product_catalog: { endpoint: `${process.env.SHOP_URL}/api/ucp/products` },
+          checkout: { endpoint: `${process.env.SHOP_URL}/api/ucp/checkout` }
+        }
+      }), {
+        headers: { "Content-Type": "application/json" }
+      })
+    }
+    ```
+  </Tab>
+
+  <Tab title="Via custom domain proxy">
+    If your store uses a custom domain, host the manifest on your own server and proxy `/.well-known/ucp` requests through Cloudflare Workers, Vercel Edge, or similar:
+
+    ```javascript
+    // Cloudflare Worker
+    export default {
+      async fetch(request) {
+        const url = new URL(request.url)
+        if (url.pathname === '/.well-known/ucp') {
+          return new Response(JSON.stringify(manifest), {
+            headers: { 'Content-Type': 'application/json' }
+          })
+        }
+        return fetch(request)
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### Step 3: Build UCP endpoints using Shopify APIs
+
+Use Shopify's Storefront API to back your UCP catalog and checkout endpoints:
+
+**Product catalog endpoint:**
+
+```javascript
+// GET /api/ucp/products
+const { products } = await shopify.storefront.query(`
+  query UCPProducts($first: Int!) {
+    products(first: $first) {
+      nodes {
+        id
+        title
+        description
+        priceRange { minVariantPrice { amount currencyCode } }
+        variants(first: 100) {
+          nodes {
+            id
+            title
+            selectedOptions { name value }
+            price { amount currencyCode }
+            availableForSale
+          }
+        }
+      }
+    }
+  }
+`, { variables: { first: 100 } })
+
+// Transform to UCP format
+return products.nodes.map(p => ({
+  id: p.id,
+  name: p.title,
+  description: p.description,
+  price: {
+    amount: Math.round(parseFloat(p.priceRange.minVariantPrice.amount) * 100),
+    currency: p.priceRange.minVariantPrice.currencyCode
+  },
+  availability: 'in_stock',
+  variants: p.variants.nodes.map(v => ({
+    id: v.id,
+    attributes: Object.fromEntries(v.selectedOptions.map(o => [o.name.toLowerCase(), o.value])),
+    price: {
+      amount: Math.round(parseFloat(v.price.amount) * 100),
+      currency: v.price.currencyCode
+    },
+    availability: v.availableForSale ? 'in_stock' : 'out_of_stock'
+  }))
+}))
+```
+
+**Checkout endpoint:**
+
+```javascript
+// POST /api/ucp/checkout
+// Use Shopify Checkout API or Checkout Kit
+const checkout = await shopify.storefront.mutate(`
+  mutation CartCreate($input: CartInput!) {
+    cartCreate(input: $input) {
+      cart {
+        id
+        checkoutUrl
+        cost { totalAmount { amount currencyCode } }
+        deliveryGroups { deliveryOptions { title estimatedCost { amount currencyCode } } }
+      }
+    }
+  }
+`, { variables: { input: { lines: cartItems } } })
+```
+
+## Option 3: Headless Shopify
+
+If you're using a headless Shopify setup (Next.js + Shopify Hydrogen or similar), your own frontend domain hosts the `/.well-known/ucp` file. Follow the [custom stack guide](/ucp/getting-started) and use Shopify Storefront API to back the endpoints.
+
+## Validate your Shopify UCP setup
+
+```bash
+# Check manifest
+curl https://yourshop.com/.well-known/ucp
+
+# Run full readiness audit
+curl -X POST https://asva-ai.com/api/audit \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"domain": "yourshop.com"}'
+```
+
+Or use the browser tool: [asva-ai.com/tools/readiness](https://asva-ai.com/tools/readiness)
+
+## Related
+
+- [UCP Getting Started](/ucp/getting-started)
+- [Google Merchant Center Guide](/ucp/google-merchant-center)
+- [Checkout & Payments](/ucp/checkout-and-payments)

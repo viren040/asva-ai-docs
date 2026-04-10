@@ -1,0 +1,170 @@
+---
+title: "UCP Getting Started"
+description: "Implement Universal Commerce Protocol (UCP) endpoints and make your products purchasable on Google AI Mode, Gemini, and any UCP-compatible surface."
+---
+
+## What you're building
+
+UCP lets AI assistants discover, evaluate, and purchase your products without the user leaving the AI experience. This guide walks you through the minimum viable implementation: capability discovery, product catalog, and checkout.
+
+## Prerequisites
+
+- Domain with HTTPS (required for `.well-known/ucp`)
+- Ability to create API endpoints (any stack)
+- Product catalog data in a structured format
+- A payment processor (Stripe, Razorpay, PayPal, Square, etc.)
+
+## Quick Start
+
+<Steps>
+  <Step title="Set up capability discovery">
+    Create a `.well-known/ucp` endpoint at your domain root. This tells AI agents what commerce capabilities you support.
+
+    ```json
+    {
+      "version": "1.0",
+      "capabilities": {
+        "product_catalog": {
+          "endpoint": "https://yourstore.com/ucp/products",
+          "format": "json"
+        },
+        "checkout": {
+          "endpoint": "https://yourstore.com/ucp/checkout",
+          "supported_methods": ["POST"]
+        }
+      }
+    }
+    ```
+
+    Use the [Manifest Generator](https://asva-ai.com/tools/manifest) to generate this automatically.
+  </Step>
+
+  <Step title="Expose your product catalog">
+    Create a `/ucp/products` endpoint that returns your catalog in UCP format:
+
+    ```json
+    {
+      "products": [
+        {
+          "id": "prod_123",
+          "name": "Running Shoes",
+          "description": "High-performance running shoes for all surfaces.",
+          "price": {
+            "amount": 12999,
+            "currency": "USD"
+          },
+          "availability": "in_stock",
+          "images": ["https://yourstore.com/images/shoes.jpg"],
+          "variants": [
+            {
+              "id": "var_123_10_black",
+              "attributes": { "size": "10", "color": "Black" },
+              "price": { "amount": 12999, "currency": "USD" },
+              "availability": "in_stock"
+            }
+          ]
+        }
+      ]
+    }
+    ```
+  </Step>
+
+  <Step title="Implement the checkout endpoint">
+    Create a `/ucp/checkout` endpoint that accepts cart + shipping details and returns an order:
+
+    ```json
+    // Request (from AI agent)
+    {
+      "cart": {
+        "items": [
+          {
+            "product_id": "prod_123",
+            "variant_id": "var_123_10_black",
+            "quantity": 1
+          }
+        ]
+      },
+      "shipping_address": {
+        "street": "123 Main St",
+        "city": "San Francisco",
+        "state": "CA",
+        "zip": "94102",
+        "country": "US"
+      },
+      "payment_method": {
+        "token": "payment_token_from_psp"
+      }
+    }
+    ```
+
+    ```json
+    // Response (your backend)
+    {
+      "order_id": "order_abc123",
+      "status": "confirmed",
+      "total": { "amount": 13598, "currency": "USD" },
+      "estimated_delivery": "2026-04-17"
+    }
+    ```
+  </Step>
+
+  <Step title="Test and validate">
+    Verify your implementation using the Asva Readiness Score:
+
+    ```bash
+    curl https://yourstore.com/.well-known/ucp
+    # Should return your manifest JSON
+
+    curl -X POST https://asva-ai.com/api/audit \
+      -H "Authorization: Bearer $ASVA_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"domain": "yourstore.com"}'
+    ```
+
+    Or use the free browser tool: [asva-ai.com/tools/readiness](https://asva-ai.com/tools/readiness)
+  </Step>
+</Steps>
+
+## Testing your implementation
+
+### Manual testing
+
+```bash
+# 1. Verify manifest
+curl https://yourstore.com/.well-known/ucp
+
+# 2. Test catalog endpoint
+curl https://yourstore.com/ucp/products
+
+# 3. Test checkout (dry run)
+curl -X POST https://yourstore.com/ucp/checkout \
+  -H "Content-Type: application/json" \
+  -d '{"cart":{"items":[{"product_id":"prod_123","quantity":1}]},"dry_run":true}'
+```
+
+### Automated readiness check
+
+Use the [Readiness Score tool](https://asva-ai.com/tools/readiness) to run a full UCP audit of your domain. It checks:
+
+- `.well-known/ucp` is accessible and valid JSON
+- Product catalog endpoint returns properly structured products
+- Checkout endpoint responds to POST requests
+- HTTPS is correctly configured
+- Required product attributes are present
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title=".well-known Manifest" icon="file-code" href="/ucp/well-known">
+    Deep-dive on capability discovery and all supported options.
+  </Card>
+  <Card title="Product Catalog" icon="boxes-stacked" href="/ucp/product-catalog">
+    Structuring variants, pricing, availability, and images.
+  </Card>
+  <Card title="Checkout & Payments" icon="credit-card" href="/ucp/checkout-and-payments">
+    Checkout flows, error handling, and payment provider integration.
+  </Card>
+  <Card title="Shopify Guide" icon="shopify" href="/ucp/shopify">
+    Native UCP on Shopify using Checkout Kit.
+  </Card>
+</CardGroup>

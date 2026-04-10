@@ -1,0 +1,189 @@
+---
+title: "Feed Specs & Formatting"
+description: "Prepare, format, and submit product feeds for UCP and ACP — required fields, format options, submission paths, and validation."
+---
+
+## Why feed quality matters
+
+Your product feed is the primary source of truth for AI systems that recommend your products. Poor feed quality means:
+- AI can't find the right product when a user searches
+- Prices and availability shown by AI don't match your site
+- Your products aren't eligible for Google AI Mode
+- ACP agents can't construct accurate purchase summaries
+
+Feed quality also directly affects your Readiness Score — catalog issues account for 25% of the total score.
+
+## Feed formats
+
+### JSON (preferred for UCP/ACP)
+
+Use JSON for any programmatic UCP or ACP endpoint:
+
+```json
+{
+  "products": [
+    {
+      "id": "prod_123",
+      "title": "Running Shoes",
+      "description": "High-performance running shoes for trail and road. Available in sizes 7-13.",
+      "link": "https://yourstore.com/products/running-shoes",
+      "image_link": "https://yourstore.com/images/running-shoes.jpg",
+      "price": "129.99",
+      "currency": "USD",
+      "availability": "in_stock",
+      "brand": "YourBrand",
+      "gtin": "0123456789012",
+      "product_type": "Apparel & Accessories > Shoes > Athletic Shoes"
+    }
+  ]
+}
+```
+
+### XML (Google Merchant Center)
+
+For Google Merchant Center submission:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
+  <channel>
+    <item>
+      <g:id>prod_123</g:id>
+      <g:title>Running Shoes</g:title>
+      <g:description>High-performance running shoes for trail and road.</g:description>
+      <g:link>https://yourstore.com/products/running-shoes</g:link>
+      <g:image_link>https://yourstore.com/images/running-shoes.jpg</g:image_link>
+      <g:price>129.99 USD</g:price>
+      <g:availability>in_stock</g:availability>
+      <g:brand>YourBrand</g:brand>
+      <g:gtin>0123456789012</g:gtin>
+    </item>
+  </channel>
+</rss>
+```
+
+### JSON-LD (on-page structured data)
+
+Add Product schema to every product page for AEO/GEO:
+
+```html
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Product",
+  "name": "Running Shoes",
+  "description": "High-performance running shoes for trail and road.",
+  "image": "https://yourstore.com/images/running-shoes.jpg",
+  "brand": { "@type": "Brand", "name": "YourBrand" },
+  "offers": {
+    "@type": "Offer",
+    "price": "129.99",
+    "priceCurrency": "USD",
+    "availability": "https://schema.org/InStock"
+  }
+}
+</script>
+```
+
+## Required fields
+
+| Field | UCP | ACP | Google MC | Notes |
+|---|---|---|---|---|
+| `id` | ✅ | ✅ | ✅ | Stable, unique per product |
+| `title` / `name` | ✅ | ✅ | ✅ | Clear, descriptive; no keyword stuffing |
+| `description` | ✅ | ✅ | ✅ | ≥150 characters for AI comprehension |
+| `link` | — | — | ✅ | Canonical product URL |
+| `image_link` | ✅ | ✅ | ✅ | Absolute HTTPS URL |
+| `price` | ✅ | ✅ | ✅ | Accurate; UCP: cents, Google MC: "129.99 USD" |
+| `availability` | ✅ | ✅ | ✅ | See availability values below |
+| `brand` | Recommended | Recommended | ✅ (most categories) | — |
+| `gtin` | — | — | Recommended | Improves match quality |
+| `variants` | ✅ (if applicable) | ✅ (if applicable) | ✅ | See variant section |
+
+## Availability values
+
+| UCP / ACP | Google Merchant Center | Meaning |
+|---|---|---|
+| `in_stock` | `in stock` | Available to purchase now |
+| `out_of_stock` | `out of stock` | Not available |
+| `preorder` | `preorder` | Not yet available; include `availability_date` |
+| `backorder` | `backorder` | Available for backorder |
+
+## Submission paths
+
+### UCP (Google path)
+
+1. Submit feed via Google Merchant Center (Content API or scheduled fetch)
+2. Ensure feed URL is in a supported format (RSS/XML or Content API JSON)
+3. Publish `/.well-known/ucp` manifest pointing to your catalog endpoint
+4. Validate: [Readiness Score](https://asva-ai.com/tools/readiness)
+
+### UCP (Shopify)
+
+Shopify exposes your product catalog automatically when UCP is enabled. Ensure your product data in Shopify is complete (descriptions, images, availability). See [Shopify UCP Guide](/ucp/shopify).
+
+### UCP (Custom / Headless)
+
+Host a feed JSON endpoint and reference it in your manifest:
+
+```json
+{
+  "capabilities": {
+    "product_catalog": {
+      "endpoint": "https://yourstore.com/api/ucp/products",
+      "format": "json"
+    }
+  }
+}
+```
+
+Use the [Manifest Generator](https://asva-ai.com/tools/manifest) to build the full manifest.
+
+### ACP
+
+ACP agents consume your catalog via the `search_products` tool endpoint. Ensure that endpoint returns well-structured product objects with complete fields. See [ACP Getting Started](/acp/getting-started).
+
+## Formatting best practices
+
+<AccordionGroup>
+  <Accordion title="Use stable product IDs">
+    Never use session-based, timestamp-based, or auto-incremented IDs that change on reimport. Stable IDs let agents re-reference products across sessions.
+  </Accordion>
+
+  <Accordion title="Prices in correct format">
+    UCP/ACP: integers in smallest currency unit (cents). Google MC: decimal string + currency code (`"129.99 USD"`). Mixing these up is the #1 feed formatting error.
+  </Accordion>
+
+  <Accordion title="Absolute image URLs">
+    Images must be absolute HTTPS URLs. Relative paths (`/images/shoe.jpg`) don't work in feeds. Images should be at least 400×400px, ideally 1000×1000px.
+  </Accordion>
+
+  <Accordion title="Keep availability in sync">
+    Update availability within 5 minutes of inventory changes. Stale availability is the leading cause of AI-to-purchase conversion failures.
+  </Accordion>
+</AccordionGroup>
+
+## Pre-submission checklist
+
+- [ ] Feed URL is publicly reachable (no auth)
+- [ ] All required fields are present and non-empty
+- [ ] Prices in correct format for the target platform
+- [ ] Images are absolute HTTPS URLs and accessible
+- [ ] `/.well-known/ucp` manifest references the feed endpoint
+- [ ] ACP endpoints validated with [ACP Validator](https://asva-ai.com/tools/acp-validator)
+- [ ] JSON-LD Product schema present on product pages
+
+## Validate your feed
+
+```bash
+curl -X POST https://asva-ai.com/api/audit \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"domain": "yourstore.com", "checks": ["catalog", "feed", "schema"]}'
+```
+
+## Related
+
+- [UCP Product Catalog](/ucp/product-catalog)
+- [AEO + GEO](/attribution/aeo-geo)
+- [Readiness Score tool](https://asva-ai.com/tools/readiness)

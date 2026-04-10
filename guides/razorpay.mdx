@@ -1,0 +1,148 @@
+---
+title: "Razorpay Agentic Payments"
+description: "End-to-end integration guide for Razorpay Agentic Payments — AI-powered conversational payments in India using UPI, one-time authorisation, and frictionless checkout."
+---
+
+## What is Razorpay Agentic Payments?
+
+[Razorpay Agentic Payments](https://razorpay.com/m/agentic-payments/) is India's first AI-powered conversational payment solution. It lets customers discover products and complete purchases through AI assistants using **UPI** — including UPI Circle and UPI Reserve Pay — with:
+
+- **One-time authorisation** — Customer sets a spending limit upfront; the AI completes payments within that limit without asking again
+- **Frictionless checkout** — No PINs or redirections for subsequent transactions in a session
+- **Full user control** — Real-time visibility and instant limit management
+
+Launch partners include Vodafone Idea (Vi) and bigbasket (Tata Digital).
+
+## How it fits UCP and ACP
+
+Razorpay Agentic Payments is the **payment execution layer** — it sits behind your UCP checkout and ACP confirmation endpoints.
+
+```
+AI Agent
+  │
+  ├─ UCP: POST /ucp/checkout (creates cart)
+  ├─ ACP: POST /acp/checkout/complete (confirms purchase)
+  │             │
+  │             └─ Your backend calls Razorpay
+  │                  └─ UPI / Razorpay Agentic Payments processes payment
+  │
+  └─ Order confirmed
+```
+
+**For UCP flows (Google AI Mode):** When an agent initiates checkout via your UCP endpoint, your backend calls Razorpay's agentic API for payment processing, using the customer's pre-authorised UPI mandate.
+
+**For ACP flows (ChatGPT):** When the `confirm_purchase` tool is called, your backend triggers a Razorpay Agentic Payment within the customer's authorised limit — no additional PIN required.
+
+## End-to-end integration overview
+
+<Steps>
+  <Step title="Discovery and eligibility">
+    - Confirm your use case: in-merchant app assistants or conversational commerce (e.g. a grocery app with an AI assistant)
+    - Sign up for early access at [razorpay.com/m/agentic-payments](https://razorpay.com/m/agentic-payments/)
+    - Review Razorpay's current API documentation once access is granted
+    - Ensure your product feed and checkout endpoints are agent-ready (see [Feed Specs](/guides/feed-specs) and [UCP Getting Started](/ucp/getting-started))
+  </Step>
+
+  <Step title="Implement one-time authorisation">
+    When a customer opts into AI-assisted shopping, they authorise a spending limit:
+
+    ```javascript
+    // Create a UPI mandate / authorisation
+    const mandate = await razorpay.recurringPayments.createMandate({
+      type: 'upi',
+      max_amount: 500000, // ₹5,000 in paise
+      description: 'AI Shopping Assistant — authorise up to ₹5,000',
+      customer_id: customer.razorpay_id,
+      notify: { sms: true }
+    })
+
+    // Store mandate.id against the customer for reuse
+    await db.customers.update(customer.id, { razorpay_mandate_id: mandate.id })
+    ```
+
+    Surface this to users with clear consent language:
+    - What they're authorising
+    - The maximum spend limit
+    - How to view and revoke
+
+  </Step>
+
+  <Step title="Payment execution in checkout">
+    When the AI initiates a payment within the authorised scope:
+
+    ```javascript
+    // POST /ucp/checkout/:id/confirm or POST /acp/checkout/:id/complete
+    async function completeCheckout(checkout, customer) {
+      const mandate = await db.customers.getMandateId(customer.id)
+
+      if (!mandate) {
+        // Customer hasn't authorised — require payment method
+        return { error: { code: 'no_mandate', message: 'Please authorise AI shopping first.' } }
+      }
+
+      // Execute payment via mandate
+      const payment = await razorpay.payments.createWithMandate({
+        mandate_id: mandate,
+        amount: checkout.total_paise,
+        currency: 'INR',
+        description: `Order ${checkout.id}`,
+        notes: { checkout_id: checkout.id }
+      })
+
+      return { order_id: checkout.id, payment_id: payment.id, status: 'confirmed' }
+    }
+    ```
+  </Step>
+
+  <Step title="Trust and compliance">
+    - Surface clear consent and limit controls to the user at authorisation time
+    - Provide a real-time view of spending against the limit
+    - Allow instant limit changes and revocation
+    - Follow Razorpay's and RBI's guidelines for payment aggregators and UPI
+    - Razorpay is an RBI-authorised payment aggregator
+
+    <Warning>
+    Never execute a payment above the customer's authorised limit. Validate `checkout.total_paise <= mandate.remaining_limit` before calling Razorpay.
+    </Warning>
+  </Step>
+
+  <Step title="Testing and go-live">
+    Test the full authorisation and payment flow in Razorpay's sandbox environment:
+
+    ```bash
+    # Test mandate creation
+    curl -X POST https://api.razorpay.com/v1/payments/create/upi \
+      -u $RAZORPAY_KEY:$RAZORPAY_SECRET \
+      -H "Content-Type: application/json" \
+      -d '{"amount": 10000, "currency": "INR", "method": "upi"}'
+    ```
+
+    Run the Asva Readiness Score to validate your domain's UCP/ACP readiness:
+
+    ```bash
+    curl -X POST https://asva-ai.com/api/audit \
+      -H "Authorization: Bearer $ASVA_API_KEY" \
+      -d '{"domain": "yourstore.com"}'
+    ```
+
+    Go live per Razorpay's launch process, then monitor:
+    - Authorisation rate (% of customers who set a mandate)
+    - Payment success rate
+    - Average time to complete (target < 3 seconds)
+  </Step>
+</Steps>
+
+## Use cases
+
+| Use case | Example |
+|---|---|
+| Grocery ordering | "Order my usual basket" via a grocery app's AI assistant |
+| Subscription reorder | "Reorder my protein powder" — payment executes within mandate |
+| Event ticketing | "Book 2 tickets for Friday" — single-tap confirmation |
+| Food delivery | In-app AI assistant completes reorder without PIN |
+
+## Related
+
+- [ACP Getting Started](/acp/getting-started) — ACP endpoints for ChatGPT
+- [UCP Checkout & Payments](/ucp/checkout-and-payments) — UCP payment integration
+- [Razorpay Agentic Payments (official)](https://razorpay.com/m/agentic-payments/)

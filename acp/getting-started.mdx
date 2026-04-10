@@ -1,0 +1,241 @@
+---
+title: "ACP Getting Started"
+description: "Implement Agentic Commerce Protocol (ACP) so ChatGPT and other OpenAI-powered agents can initiate and complete purchases through tool calls."
+---
+
+## What you're building
+
+ACP (Agentic Commerce Protocol) is OpenAI's protocol for in-conversation commerce. When implemented, ChatGPT can search your catalog, present products, and complete a purchase — all without the user leaving the chat.
+
+This guide covers the three ACP tool definitions you must implement and how to register them.
+
+## Prerequisites
+
+- API endpoints you control (any stack)
+- Payment processor (Stripe is most common for ACP; Razorpay for India)
+- Product catalog in a structured format
+- Basic understanding of OpenAI function calling
+
+## ACP tool definitions
+
+Define three tools that ChatGPT can invoke:
+
+```json
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "search_products",
+      "description": "Search the product catalog by keyword, category, or price range.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "description": "Search keywords" },
+          "category": { "type": "string", "description": "Product category" },
+          "max_price": { "type": "number", "description": "Maximum price in dollars" }
+        },
+        "required": ["query"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "initiate_checkout",
+      "description": "Create a checkout session for selected products.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "product_id": { "type": "string" },
+          "variant_id": { "type": "string" },
+          "quantity": { "type": "integer", "default": 1 }
+        },
+        "required": ["product_id", "quantity"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "confirm_purchase",
+      "description": "Confirm and complete a pending checkout session.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "checkout_id": { "type": "string" },
+          "payment_token": { "type": "string", "description": "Payment token from PSP" }
+        },
+        "required": ["checkout_id", "payment_token"]
+      }
+    }
+  }
+]
+```
+
+## Implement tool endpoints
+
+### `search_products`
+
+```javascript
+// POST /acp/tools/search_products
+app.post('/acp/tools/search_products', async (req, res) => {
+  const { query, category, max_price } = req.body
+
+  const products = await db.products.search({
+    q: query,
+    category,
+    maxPrice: max_price ? max_price * 100 : undefined, // convert to cents
+    availability: 'in_stock'
+  })
+
+  res.json({
+    products: products.map(p => ({
+      id: p.id,
+      name: p.name,
+      price: `$${(p.price_cents / 100).toFixed(2)}`,
+      availability: p.availability,
+      summary: p.description.slice(0, 200)
+    }))
+  })
+})
+```
+
+### `initiate_checkout`
+
+```javascript
+// POST /acp/tools/initiate_checkout
+app.post('/acp/tools/initiate_checkout', async (req, res) => {
+  const { product_id, variant_id, quantity } = req.body
+
+  const product = await db.products.get(product_id)
+  const variant = variant_id ? await db.variants.get(variant_id) : null
+
+  // Re-check availability
+  if (product.availability !== 'in_stock') {
+    return res.status(409).json({
+      error: { code: 'out_of_stock', message: `${product.name} is no longer available.` }
+    })
+  }
+
+  const checkout = await db.checkouts.create({
+    product_id, variant_id, quantity,
+    expires_at: new Date(Date.now() + 15 * 60 * 1000)
+  })
+
+  res.json({
+    checkout_id: checkout.id,
+    summary: {
+      product: product.name,
+      variant: variant?.label,
+      quantity,
+      subtotal: `$${((product.price_cents * quantity) / 100).toFixed(2)}`,
+      expires_at: checkout.expires_at
+    }
+  })
+})
+```
+
+### `confirm_purchase`
+
+```javascript
+// POST /acp/tools/confirm_purchase
+app.post('/acp/tools/confirm_purchase', async (req, res) => {
+  const { checkout_id, payment_token } = req.body
+
+  const checkout = await db.checkouts.get(checkout_id)
+  if (!checkout || checkout.expires_at < new Date()) {
+    return res.status(410).json({ error: { code: 'expired', message: 'Checkout session expired.' } })
+  }
+
+  const payment = await stripe.paymentIntents.create({
+    amount: checkout.total_cents,
+    currency: 'usd',
+    payment_method: payment_token,
+    confirm: true
+  })
+
+  const order = await db.orders.create({ checkout_id, payment_id: payment.id })
+
+  res.json({
+    order_id: order.id,
+    status: 'confirmed',
+    confirmation: `Order ${order.id} placed successfully.`,
+    estimated_delivery: order.estimated_delivery
+  })
+})
+```
+
+## Register tools with OpenAI
+
+Pass your tool definitions when creating a ChatGPT completion:
+
+<CodeGroup>
+
+```typescript TypeScript
+import OpenAI from 'openai'
+
+const openai = new OpenAI()
+
+const response = await openai.chat.completions.create({
+  model: 'gpt-4o',
+  messages: [{ role: 'user', content: 'I want to buy running shoes under $150' }],
+  tools: acpToolDefinitions, // the three tools defined above
+  tool_choice: 'auto'
+})
+```
+
+```python Python
+from openai import OpenAI
+
+client = OpenAI()
+
+response = client.chat.completions.create(
+    model="gpt-4o",
+    messages=[{"role": "user", "content": "I want to buy running shoes under $150"}],
+    tools=acp_tool_definitions,
+    tool_choice="auto"
+)
+```
+
+</CodeGroup>
+
+## Testing your implementation
+
+<Steps>
+  <Step title="Test search">
+    Start a conversation asking to find products. Confirm `search_products` is called with the right parameters.
+  </Step>
+
+  <Step title="Test checkout initiation">
+    After search results are shown, ask to purchase one. Confirm `initiate_checkout` is called and returns a valid checkout summary.
+  </Step>
+
+  <Step title="Test purchase confirmation">
+    Use a test payment token (`tok_visa` for Stripe) to confirm the purchase. Verify `confirm_purchase` returns an order ID.
+  </Step>
+
+  <Step title="Test error recovery">
+    Test with an out-of-stock product, expired checkout, and declined payment. Verify error messages are human-readable and the agent handles them gracefully.
+  </Step>
+</Steps>
+
+## Validate with Asva
+
+Use the [ACP Validator](https://asva-ai.com/tools/acp-validator) to test your ACP endpoints automatically.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Instant Checkout Patterns" icon="bolt" href="/acp/instant-checkout">
+    UX patterns, failure states, and confirmation flows.
+  </Card>
+  <Card title="ACP Endpoints Reference" icon="plug" href="/acp/endpoints">
+    Full endpoint schema, required fields, and response shapes.
+  </Card>
+  <Card title="ACP Implementation" icon="list-check" href="/acp/implementation">
+    End-to-end checklist and state machine.
+  </Card>
+  <Card title="Checkout Guide" icon="shopping-cart" href="/acp/checkout-guide">
+    Webhooks, idempotency, and going live.
+  </Card>
+</CardGroup>

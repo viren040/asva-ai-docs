@@ -1,0 +1,118 @@
+{
+  "$schema": "https://mintlify.com/schema.json",
+  "name": "Asva AI Docs",
+  "logo": {
+    "dark": "/logo/dark.svg",
+    "light": "/logo/light.svg"
+  },
+  "favicon": "/favicon.svg",
+  "colors": {
+    "primary": "#7c35f5",
+    "light": "#9d62f7",
+    "dark": "#5a1fd4",
+    "anchors": {
+      "from": "#7c35f5",
+      "to": "#9d62f7"
+    }
+  },
+  "topbarLinks": [
+    {
+      "name": "asva-ai.com",
+      "url": "https://asva-ai.com"
+    }
+  ],
+  "topbarCtaButton": {
+    "name": "Book a Call",
+    "url": "https://calendly.com/v-inaniyan12/"
+  },
+  "tabs": [
+    {
+      "name": "API Reference",
+      "url": "api-reference"
+    }
+  ],
+  "anchors": [
+    {
+      "name": "Readiness Score",
+      "icon": "gauge",
+      "url": "https://asva-ai.com/tools/readiness"
+    },
+    {
+      "name": "Manifest Generator",
+      "icon": "wand-magic-sparkles",
+      "url": "https://asva-ai.com/tools/manifest"
+    },
+    {
+      "name": "Changelog",
+      "icon": "list",
+      "url": "https://asva-ai.com/updates"
+    }
+  ],
+  "navigation": [
+    {
+      "group": "Introduction",
+      "pages": [
+        "introduction/overview",
+        "introduction/quickstart",
+        "introduction/core-concepts"
+      ]
+    },
+    {
+      "group": "UCP — Universal Commerce Protocol",
+      "pages": [
+        "ucp/getting-started",
+        "ucp/well-known",
+        "ucp/product-catalog",
+        "ucp/checkout-and-payments",
+        "ucp/implementation",
+        "ucp/manifest-deep-dive",
+        "ucp/google-merchant-center",
+        "ucp/shopify"
+      ]
+    },
+    {
+      "group": "ACP — Agentic Commerce Protocol",
+      "pages": [
+        "acp/getting-started",
+        "acp/implementation",
+        "acp/endpoints",
+        "acp/checkout-guide",
+        "acp/instant-checkout"
+      ]
+    },
+    {
+      "group": "Attribution & Analytics",
+      "pages": [
+        "attribution/dark-traffic",
+        "attribution/ga4-integration",
+        "attribution/model",
+        "attribution/aeo-geo"
+      ]
+    },
+    {
+      "group": "Platform Guides",
+      "pages": [
+        "guides/playbooks",
+        "guides/feed-specs",
+        "guides/razorpay"
+      ]
+    },
+    {
+      "group": "API Reference",
+      "pages": [
+        "api-reference/authentication",
+        "api-reference/readiness",
+        "api-reference/manifest",
+        "api-reference/attribution"
+      ]
+    }
+  ],
+  "footerSocials": {
+    "x": "https://x.com/asvaai",
+    "linkedin": "https://linkedin.com/company/asva-ai"
+  },
+  "feedback": {
+    "thumbsRating": true,
+    "suggestEdit": true
+  }
+}

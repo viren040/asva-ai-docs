@@ -1,0 +1,134 @@
+---
+title: "ACP Implementation Overview"
+description: "End-to-end ACP implementation — state machine, validation checkpoints, and go-live checklist."
+---
+
+## Prerequisites
+
+Before implementing ACP, confirm you have:
+
+- [ ] Checkout API endpoints (or ability to build them)
+- [ ] Payment method handling (Stripe recommended; Razorpay for India)
+- [ ] Product catalog API
+- [ ] Idempotency key support in your database layer
+
+## The ACP state machine
+
+ACP checkout follows a strict state machine. Your backend must enforce these transitions:
+
+```
+                   ┌─────────────────┐
+                   │     created      │  POST /acp/checkout/create
+                   └────────┬────────┘
+                            │
+                   ┌────────▼────────┐
+                   │ pending_confirm  │  PATCH /acp/checkout/:id/update
+                   └────────┬────────┘
+                            │
+               ┌────────────┼────────────┐
+               │            │            │
+        ┌──────▼─────┐ ┌───▼──────┐ ┌──▼──────────┐
+        │  confirmed  │ │  failed  │ │   expired   │
+        └─────────────┘ └──────────┘ └─────────────┘
+```
+
+**State rules:**
+- `created` → `pending_confirmation` automatically on successful cart creation
+- `pending_confirmation` → `confirmed` when payment succeeds
+- `pending_confirmation` → `failed` on payment failure (retryable)
+- `pending_confirmation` → `expired` when `expires_at` passes
+- Terminal states (`confirmed`, `expired`) cannot transition
+
+## Implementation steps
+
+<Steps>
+  <Step title="Implement tool definitions">
+    Define the three ACP tools (search, initiate checkout, confirm purchase) in JSON schema format. These register with ChatGPT via the OpenAI function calling API.
+
+    See: [ACP Getting Started](/acp/getting-started)
+  </Step>
+
+  <Step title="Build checkout endpoints">
+    Implement `POST /acp/checkout/create`, `PATCH /acp/checkout/:id/update`, and `POST /acp/checkout/:id/complete`.
+
+    Key requirements:
+    - Sessions must expire (15-minute default)
+    - Idempotency keys on create and complete
+    - Re-validate inventory at completion time
+
+    See: [ACP Endpoints](/acp/endpoints)
+  </Step>
+
+  <Step title="Add payment processing">
+    Integrate your PSP on the `/complete` endpoint. For Stripe:
+
+    ```javascript
+    const payment = await stripe.paymentIntents.create({
+      amount: checkout.total_cents,
+      currency: 'usd',
+      payment_method: paymentToken,
+      confirm: true,
+      idempotency_key: `pi_${idempotencyKey}`
+    })
+    ```
+
+    Catch `CardError` and return a `payment_declined` response.
+  </Step>
+
+  <Step title="Implement error responses">
+    Every failure case must return a structured error with `code` and human-readable `message`. See [Instant Checkout Patterns](/acp/instant-checkout) for the full error taxonomy.
+  </Step>
+
+  <Step title="Add consent and confirmation logic">
+    Before the agent calls `confirm_purchase`, it must show the user a purchase summary and get an explicit "yes". Your backend cannot enforce this — it's the agent's responsibility — but your UI should not trigger payment without an explicit user confirmation signal.
+  </Step>
+
+  <Step title="Test all states">
+    Test the full state machine including edge cases: expired sessions, out-of-stock at confirmation, declined payments, duplicate requests with idempotency keys.
+
+    Validate with: [ACP Validator](https://asva-ai.com/tools/acp-validator)
+  </Step>
+</Steps>
+
+## Validation checklist
+
+| Check | Requirement |
+|---|---|
+| Endpoint availability | All three endpoints respond with correct schemas |
+| State transitions | State machine transitions are deterministic |
+| Idempotency | Duplicate requests with same key return same response |
+| Session expiry | Sessions expire after `expires_at`; expired sessions return 410 |
+| Error shapes | All errors include `code` and `message` |
+| Payment integration | PSP is integrated; test tokens work in staging |
+| Latency | Create < 3s, Update < 1s, Complete < 5s |
+| Consent | Purchase summary is surfaced before confirmation |
+
+## Testing commands
+
+```bash
+# Test create
+curl -X POST https://yourstore.com/acp/checkout/create \
+  -H "Content-Type: application/json" \
+  -d '{"items":[{"product_id":"prod_123","quantity":1}],"idempotency_key":"test_001"}'
+
+# Test with Stripe test token
+curl -X POST https://yourstore.com/acp/checkout/chk_abc/complete \
+  -H "Content-Type: application/json" \
+  -d '{"payment_method":{"type":"card","token":"tok_visa"},"idempotency_key":"test_confirm_001"}'
+
+# Test idempotency (same key, should return same result)
+curl -X POST https://yourstore.com/acp/checkout/create \
+  -H "Content-Type: application/json" \
+  -d '{"items":[{"product_id":"prod_123","quantity":1}],"idempotency_key":"test_001"}'
+```
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="ACP Checkout Guide" icon="shopping-cart" href="/acp/checkout-guide">
+    Webhooks, idempotency, and production go-live.
+  </Card>
+  <Card title="ACP vs UCP" icon="scale-balanced" href="https://asva-ai.com/ucp-vs-acp">
+    When to implement each protocol.
+  </Card>
+</CardGroup>

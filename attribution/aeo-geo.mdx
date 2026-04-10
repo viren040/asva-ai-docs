@@ -1,0 +1,168 @@
+---
+title: "AEO + GEO for Agentic Commerce"
+description: "Answer Engine Optimization and Generative Engine Optimization — practical tactics to help AI systems discover, cite, and transact with your brand."
+---
+
+## Definitions
+
+**Answer Engine Optimization (AEO)** is the practice of making answers, facts, and product data easy for AI systems and answer engines (ChatGPT, Gemini, Perplexity) to retrieve, understand, and cite with confidence.
+
+**Generative Engine Optimization (GEO)** is the practice of making your content discoverable and citable by generative AI systems through structured references, entity clarity, and protocol-ready feeds.
+
+For commerce, AEO/GEO means your products show up when someone asks an AI "what running shoes should I buy?" — and the AI can recommend *and complete* a purchase.
+
+## Why AEO/GEO matters for agentic commerce
+
+UCP and ACP are the checkout layer — they let AI *complete* transactions. AEO/GEO is the discovery layer — they determine whether AI *recommends* you in the first place.
+
+A brand that implements UCP/ACP but ignores AEO/GEO will have the plumbing for AI checkout but won't receive enough AI traffic to use it.
+
+```
+AEO/GEO           →   AI recommends your products
+UCP / ACP         →   AI completes the purchase
+Asva Attribution  →   You see and measure what happened
+```
+
+## Core AEO tactics
+
+### 1. Product JSON-LD schema
+
+Every product page should have `Product` + `Offer` structured data:
+
+```html
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Product",
+  "name": "Running Shoes",
+  "description": "High-performance running shoes for trail and road.",
+  "brand": { "@type": "Brand", "name": "YourBrand" },
+  "image": "https://yourstore.com/images/shoes.jpg",
+  "offers": {
+    "@type": "Offer",
+    "price": "129.99",
+    "priceCurrency": "USD",
+    "availability": "https://schema.org/InStock",
+    "url": "https://yourstore.com/products/running-shoes"
+  },
+  "aggregateRating": {
+    "@type": "AggregateRating",
+    "ratingValue": "4.7",
+    "reviewCount": "234"
+  }
+}
+</script>
+```
+
+### 2. Organization schema
+
+AI systems need to know who you are to cite you correctly:
+
+```html
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "name": "Your Company",
+  "url": "https://yourstore.com",
+  "logo": "https://yourstore.com/logo.png",
+  "contactPoint": {
+    "@type": "ContactPoint",
+    "contactType": "customer service",
+    "email": "support@yourstore.com"
+  }
+}
+</script>
+```
+
+### 3. Entity consistency
+
+AI systems build knowledge graphs. If your brand name appears differently across pages ("YourBrand", "Your Brand Inc", "yourbrand.com"), the AI's confidence in citing you drops.
+
+**Checklist:**
+- [ ] Same brand name on every page
+- [ ] Legal entity name consistent with company registry
+- [ ] Address consistent with Google Business Profile
+- [ ] Canonical URL in all schema references
+
+### 4. Evidence blocks
+
+AI systems cite sources. Pages with explicit references to official documentation, third-party data, or authoritative sources are cited more confidently.
+
+Include evidence blocks on key pages:
+
+```markdown
+**Source:** [Seer Interactive study (2024)](https://seerinteractive.com/...)
+ChatGPT ecommerce conversion rate: 15.9% vs 1.76% Google organic
+```
+
+## Core GEO tactics
+
+### 1. Feed quality
+
+AI systems like Gemini Shopping use your product feed as primary source data. A well-structured feed is the most direct GEO lever:
+
+| Field | Why it matters |
+|---|---|
+| `title` | Used verbatim in AI responses |
+| `description` | Determines how AI describes your product |
+| `availability` | AI will not recommend unavailable products |
+| `price` | Must be accurate — AI surfaces real prices |
+
+See [Feed Specs & Formatting](/guides/feed-specs) for full requirements.
+
+### 2. UCP manifest
+
+Publishing `/.well-known/ucp` is a direct GEO signal. It tells AI agents you are agentic-commerce-ready.
+
+See [.well-known Manifest](/ucp/well-known).
+
+### 3. FAQ content
+
+AI systems heavily cite FAQ content. Add FAQs to key category and product pages using `FAQPage` schema:
+
+```html
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [{
+    "@type": "Question",
+    "name": "Do your running shoes come in wide widths?",
+    "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes, our Running Shoes are available in standard and wide (2E) widths in all sizes."
+    }
+  }]
+}
+</script>
+```
+
+## Validation checklist
+
+- [ ] `Product` + `Offer` schema on all product pages
+- [ ] `Organization` schema in site-wide footer or `<head>`
+- [ ] `FAQPage` schema on key category/landing pages
+- [ ] Brand name consistent across all pages and schema
+- [ ] `/.well-known/ucp` manifest published and valid
+- [ ] Product feed quality score ≥ 80 (check via [Readiness Score](https://asva-ai.com/tools/readiness))
+- [ ] Evidence blocks with links to official sources on key pages
+
+## Check your AEO/GEO score
+
+Run the Readiness Score to get a specific AEO/GEO gap report:
+
+```bash
+curl -X POST https://asva-ai.com/api/audit \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"domain": "yourstore.com", "checks": ["schema", "entity", "feed"]}'
+```
+
+Or use the browser tool: [asva-ai.com/tools/readiness](https://asva-ai.com/tools/readiness)
+
+## Related
+
+- [Glossary: AEO, GEO, UCP, ACP](https://asva-ai.com/glossary)
+- [Feed Specs & Formatting](/guides/feed-specs)
+- [Entity & Citation tool](https://asva-ai.com/tools/entity-check)

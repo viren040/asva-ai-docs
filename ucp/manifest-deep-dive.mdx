@@ -1,0 +1,151 @@
+---
+title: "UCP Manifest Deep Dive"
+description: "Everything about the /.well-known/ucp capability discovery file — schema, all fields, versioning, and validation."
+---
+
+## What the manifest communicates
+
+The UCP manifest at `/.well-known/ucp` tells AI agents and platforms:
+
+- **What you support** — which commerce capabilities are available
+- **Where to call** — endpoint URLs for each capability
+- **How to call** — supported HTTP methods, auth requirements, format
+
+Think of it as a `robots.txt` for agentic commerce — a machine-readable declaration of what's allowed and how to interact.
+
+## Full schema reference
+
+```json
+{
+  "version": "1.0",
+  "updated_at": "2026-04-10T00:00:00Z",
+  "merchant": {
+    "name": "Your Store",
+    "url": "https://yourstore.com",
+    "logo": "https://yourstore.com/logo.png"
+  },
+  "capabilities": {
+    "product_catalog": {
+      "endpoint": "https://yourstore.com/api/ucp/products",
+      "format": "json",
+      "version": "1.0",
+      "supports_search": true,
+      "supports_filters": ["category", "price_range", "availability", "brand"],
+      "pagination": true
+    },
+    "checkout": {
+      "endpoint": "https://yourstore.com/api/ucp/checkout",
+      "supported_methods": ["POST"],
+      "requires_authentication": false,
+      "version": "1.0",
+      "supported_payment_methods": ["card", "paypal", "upi"]
+    },
+    "shipping": {
+      "endpoint": "https://yourstore.com/api/ucp/shipping",
+      "supported_methods": ["POST"]
+    },
+    "orders": {
+      "endpoint": "https://yourstore.com/api/ucp/orders",
+      "supported_methods": ["GET", "POST"]
+    },
+    "returns": {
+      "endpoint": "https://yourstore.com/api/ucp/returns",
+      "supported_methods": ["POST"]
+    }
+  }
+}
+```
+
+## Field reference
+
+### Top-level fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `version` | string | ✅ | Manifest version. Currently `"1.0"`. |
+| `updated_at` | ISO 8601 | No | When the manifest was last updated |
+| `merchant` | object | No | Merchant identity info |
+| `capabilities` | object | ✅ | Map of capability name → config |
+
+### `product_catalog` capability
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `endpoint` | URL | — | Your catalog endpoint URL |
+| `format` | string | `"json"` | Response format (`json`, `xml`) |
+| `version` | string | `"1.0"` | Capability version |
+| `supports_search` | boolean | `false` | Whether `?q=` queries are supported |
+| `supports_filters` | string[] | `[]` | Filter query params supported |
+| `pagination` | boolean | `false` | Whether cursor/page pagination is supported |
+
+### `checkout` capability
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `endpoint` | URL | — | Your checkout endpoint URL |
+| `supported_methods` | string[] | `["POST"]` | HTTP methods accepted |
+| `requires_authentication` | boolean | `false` | Whether agent must authenticate |
+| `supported_payment_methods` | string[] | — | Payment types supported |
+
+## Versioning
+
+UCP manifests use semantic versioning. When you add new capabilities or change endpoint URLs, update `updated_at` and increment the capability version if the request/response shape changes.
+
+```json
+// Before change
+"product_catalog": {
+  "endpoint": "https://yourstore.com/ucp/v1/products",
+  "version": "1.0"
+}
+
+// After adding search support
+"product_catalog": {
+  "endpoint": "https://yourstore.com/ucp/v1/products",
+  "version": "1.1",
+  "supports_search": true
+}
+```
+
+<Note>
+Agents may cache your manifest for up to 24 hours. Set cache headers accordingly — `Cache-Control: max-age=3600` is a reasonable default.
+</Note>
+
+## Generate your manifest automatically
+
+Use the Asva Manifest Generator to build a compliant manifest from your endpoint URLs:
+
+```bash
+curl -X POST https://asva-ai.com/api/manifest \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "domain": "yourstore.com",
+    "catalog_endpoint": "https://yourstore.com/api/ucp/products",
+    "checkout_endpoint": "https://yourstore.com/api/ucp/checkout",
+    "supports_search": true,
+    "shipping_endpoint": "https://yourstore.com/api/ucp/shipping"
+  }'
+```
+
+Or use the browser tool: [asva-ai.com/tools/manifest](https://asva-ai.com/tools/manifest)
+
+## Validate an existing manifest
+
+```bash
+curl -X POST https://asva-ai.com/api/manifest/validate \
+  -H "Authorization: Bearer $ASVA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://yourstore.com/.well-known/ucp"}'
+```
+
+Response:
+
+```json
+{
+  "valid": true,
+  "warnings": [
+    "supports_search not declared — agents will not attempt catalog search queries"
+  ],
+  "errors": []
+}
+```

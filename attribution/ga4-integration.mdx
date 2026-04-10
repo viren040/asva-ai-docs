@@ -1,0 +1,147 @@
+---
+title: "GA4 Integration"
+description: "Connect Asva AI attribution to Google Analytics 4 — custom dimensions, channel grouping, and AI commerce reporting."
+---
+
+## Overview
+
+Asva integrates with GA4 via custom dimensions and channel grouping rules. Once configured, you'll see AI Commerce as a named channel in your GA4 reports alongside Organic, Paid, and Direct.
+
+## Step 1: Install the Asva snippet
+
+If you haven't already, add the Asva attribution snippet to your site's `<head>`:
+
+```html
+<script>
+  (function(w,d,s,l,i){w[l]=w[l]||[];
+  w[l].push({'asva.start': new Date().getTime(), event:'asva.js'});
+  var f=d.getElementsByTagName(s)[0],
+  j=d.createElement(s),dl=l!='asvaLayer'?'&l='+l:'';
+  j.async=true;j.src='https://cdn.asva-ai.com/attribution.js?id='+i+dl;
+  f.parentNode.insertBefore(j,f);
+  })(window,document,'script','asvaLayer','YOUR_PROPERTY_ID');
+</script>
+```
+
+The snippet automatically:
+- Fires a `page_view` event enriched with AI source data
+- Sets `session_channel` to `ai_commerce` for classified sessions
+- Passes `ai_source` (e.g. `chatgpt`, `gemini`, `perplexity`) when detectable
+
+## Step 2: Create custom dimensions in GA4
+
+In GA4 Admin, create these custom dimensions:
+
+| Dimension name | Scope | Event parameter |
+|---|---|---|
+| AI Source | Session | `ai_source` |
+| AI Session Confidence | Session | `ai_confidence` |
+| AI Session | Session | `is_ai_session` |
+
+To create a custom dimension:
+1. GA4 Admin → **Custom definitions** → **Custom dimensions**
+2. Click **Create custom dimension**
+3. Enter the dimension name and event parameter above
+4. Scope: **Session**
+5. Save
+
+## Step 3: Add AI Commerce channel grouping
+
+In GA4, create a custom channel group that recognizes AI-sourced sessions:
+
+1. GA4 Admin → **Channel groups** → **Create new channel group**
+2. Add a rule: **Session source/medium** contains `ai` OR **Custom dimension: AI Source** is not empty
+3. Name the channel: **AI Commerce**
+4. Save and set as default
+
+Or copy this channel grouping definition:
+
+```javascript
+// GA4 Channel Grouping Rule (Looker Studio / BigQuery)
+CASE
+  WHEN session_default_channel_group = 'Direct'
+    AND session_manual_utm_medium IN ('ai', 'chatgpt', 'gemini', 'perplexity')
+    THEN 'AI Commerce'
+  WHEN session_default_channel_group = 'Direct'
+    AND ai_source IS NOT NULL
+    THEN 'AI Commerce'
+  ELSE session_default_channel_group
+END AS channel
+```
+
+## Step 4: Create AI Commerce report in GA4
+
+Create a custom Exploration report to track AI commerce:
+
+**Dimensions:**
+- Channel group (custom)
+- AI Source
+- Landing page
+
+**Metrics:**
+- Sessions
+- Conversion rate
+- Revenue
+- Average order value
+
+## Step 5: Verify the integration
+
+After installing the snippet and waiting 24–48 hours for data to populate:
+
+```javascript
+// Test in browser console on your site
+console.log(window.asvaLayer)
+// Should show { ai_source: 'chatgpt', is_ai_session: true, ... }
+// if you arrived from a ChatGPT link
+```
+
+Or use GA4 Realtime to check that events arrive with `ai_source` populated.
+
+## Shopify integration
+
+For Shopify stores, add the snippet via **Online Store → Themes → Edit code → theme.liquid**:
+
+```liquid
+{% comment %} Asva AI Attribution {% endcomment %}
+<script>
+  (function(w,d,s,l,i){w[l]=w[l]||[];
+  w[l].push({'asva.start': new Date().getTime(), event:'asva.js'});
+  var f=d.getElementsByTagName(s)[0],
+  j=d.createElement(s),dl=l!='asvaLayer'?'&l='+l:'';
+  j.async=true;j.src='https://cdn.asva-ai.com/attribution.js?id='+i+dl;
+  f.parentNode.insertBefore(j,f);
+  })(window,document,'script','asvaLayer','{{ settings.asva_property_id }}');
+</script>
+```
+
+Add `asva_property_id` as a theme setting for easy updates.
+
+## GTM integration
+
+If you use Google Tag Manager, add a Custom HTML tag:
+
+1. **Tags → New → Custom HTML**
+2. Paste the Asva snippet
+3. Trigger: **All Pages**
+4. Publish
+
+Pass the `ai_source` parameter to GA4 via a GTM variable connected to `window.asvaLayer`.
+
+## Debugging
+
+Use the GA4 DebugView to confirm events are firing:
+
+1. Enable debug mode: `https://yourstore.com/?asva_debug=1`
+2. Open GA4 → **DebugView**
+3. Look for `page_view` events with `ai_source` parameter
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Dark Traffic" icon="eye-slash" href="/attribution/dark-traffic">
+    Why AI traffic is invisible and how Asva surfaces it.
+  </Card>
+  <Card title="Attribution Model" icon="diagram-project" href="/attribution/model">
+    How Asva classifies AI sessions.
+  </Card>
+</CardGroup>

@@ -1,0 +1,112 @@
+---
+title: "Attribution Model"
+description: "How Asva AI's attribution engine classifies AI-sourced sessions, calculates confidence scores, and attributes revenue to AI commerce."
+---
+
+## How Asva attributes AI sessions
+
+Asva uses a multi-signal classification model to identify AI-sourced sessions. No single signal is reliable enough on its own — Asva combines several to calculate a confidence score.
+
+## Signal hierarchy
+
+Signals are evaluated in order of reliability:
+
+### Tier 1: Direct signals (high confidence)
+
+| Signal | Example | Confidence |
+|---|---|---|
+| Explicit `utm_medium=ai` | ChatGPT link with UTM | 95%+ |
+| Known AI referrer domain | `chatgpt.com`, `gemini.google.com`, `perplexity.ai` | 90%+ |
+| Asva SDK source flag | Session tagged by your ACP/UCP endpoint | 95%+ |
+
+### Tier 2: Inferred signals (medium confidence)
+
+| Signal | What it means | Confidence |
+|---|---|---|
+| Direct + non-homepage landing | Arrived at `/products/running-shoes` with no referrer | 65–80% |
+| Behavioral fingerprint match | Session timing matches known AI referral patterns | 55–75% |
+| Product-specific landing from new user | First-ever visit to a specific product page | 60–70% |
+
+### Tier 3: Negative signals (reduces confidence)
+
+| Signal | What it means |
+|---|---|
+| Bookmark detected | Browser signals a bookmark visit → lower AI probability |
+| Paid click parameters present | Google / Meta click ID present → credit to paid channel |
+| Internal navigation | User came from another page on your site |
+| Known bot user agent | Crawler, not a shopper |
+
+## Confidence thresholds
+
+| Confidence | Classification | Reported as |
+|---|---|---|
+| ≥ 80% | High confidence AI session | AI Commerce |
+| 50–79% | Probable AI session | AI Commerce (probable) |
+| < 50% | Insufficient evidence | Direct (unclassified) |
+
+High and probable sessions are reported together as "AI Commerce" by default. You can split them in your dashboard settings.
+
+## Attribution window
+
+Asva uses a **30-day last-touch** model by default for revenue attribution. A session is considered AI-sourced if it was classified as AI Commerce within 30 days before the conversion event.
+
+You can configure the attribution window in your Asva dashboard:
+- 7 days (conservative)
+- 30 days (default)
+- 90 days (extended)
+
+## Multi-touch attribution
+
+Asva also supports multi-touch attribution for brands with complex customer journeys:
+
+```
+User journey:
+  Day 1: Arrives via ChatGPT → browses (AI Commerce session)
+  Day 5: Returns via Google Organic → adds to cart
+  Day 7: Returns via Direct → purchases
+
+Default (last-touch): Direct gets 100% credit
+Multi-touch (linear): AI Commerce, Organic, Direct each get 33%
+Multi-touch (first-touch): AI Commerce gets 100%
+```
+
+Configure in: **Dashboard → Attribution → Model**
+
+## Data export
+
+Attribution data is available via:
+
+1. **GA4** — custom dimensions populated by the Asva snippet (see [GA4 Integration](/attribution/ga4-integration))
+2. **Attribution API** — pull session and revenue data programmatically (see [Attribution API](/api-reference/attribution))
+3. **CSV export** — daily/weekly export from the Asva dashboard
+
+## Accuracy and limitations
+
+<AccordionGroup>
+  <Accordion title="What is Asva's attribution accuracy?">
+    For sessions with direct signals (UTM or known referrer), accuracy is 90%+. For inferred classifications, accuracy varies by site and traffic pattern — typically 70–85% precision on a site with significant AI traffic.
+  </Accordion>
+
+  <Accordion title="Can I see per-session attribution decisions?">
+    Yes. In your Asva dashboard, enable "Session-level export" to see each session's attribution signals and confidence score. Available via the Attribution API as well.
+  </Accordion>
+
+  <Accordion title="Does Asva use third-party cookies?">
+    No. Asva's attribution is first-party only. Session classification is done server-side without third-party cookies or cross-site tracking.
+  </Accordion>
+
+  <Accordion title="How does Asva handle server-side rendering / headless stores?">
+    The Asva snippet runs client-side. For headless stores, you can also log attribution events server-side via the Attribution API when your UCP/ACP checkout endpoint is called — this gives the highest-confidence attribution because it's triggered by a confirmed AI-initiated purchase.
+  </Accordion>
+</AccordionGroup>
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Attribution API" icon="code" href="/api-reference/attribution">
+    Log events and pull attribution data programmatically.
+  </Card>
+  <Card title="GA4 Integration" icon="chart-line" href="/attribution/ga4-integration">
+    Surface AI Commerce in your GA4 reports.
+  </Card>
+</CardGroup>

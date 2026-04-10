@@ -1,0 +1,108 @@
+---
+title: "Dark Agentic Traffic"
+description: "Why 70%+ of AI-sourced visits appear as Direct in GA4, how to identify them, and how Asva surfaces them as a measurable channel."
+---
+
+## The problem
+
+When a user asks ChatGPT "what running shoes should I buy?" and then clicks through to your store, that session arrives at your site with no referrer. GA4 calls it "Direct". It's not direct — it's AI-driven commerce, and it converts at 15.9% vs 1.76% from Google organic (Seer Interactive / FTI).
+
+This misattribution is called **dark agentic traffic**, and it affects every brand with significant AI-driven traffic.
+
+## Why traffic is misattributed
+
+Several mechanisms cause AI-sourced traffic to arrive without attribution signals:
+
+| Cause | Description |
+|---|---|
+| Server-side requests | AI agents fetch content server-side; no browser referrer is set |
+| Referrer stripping | ChatGPT, Perplexity, and others strip or don't pass `Referer` headers |
+| Click proxy | Clicks through AI interfaces go through a proxy that removes referrer |
+| No UTM params | AI surfaces don't append UTM parameters to outbound links |
+| HTTPS → HTTP | Referrer is dropped on HTTPS-to-HTTP redirects (rare but possible) |
+
+## What dark traffic looks like in GA4
+
+Before Asva, a typical brand's channel breakdown might look like:
+
+```
+Direct          34%   ← includes ~17% misattributed AI traffic
+Organic Search  28%
+Paid Search     22%
+Email            9%
+Social           7%
+```
+
+After Asva attribution:
+
+```
+Direct          17%   ← actual direct (bookmarks, typed URLs)
+Organic Search  28%
+Paid Search     22%
+AI Commerce     17%   ← previously invisible
+Email            9%
+Social           7%
+```
+
+## How Asva identifies AI sessions
+
+Asva's attribution engine analyzes multiple signals to classify a session as AI-sourced:
+
+1. **Session fingerprinting** — Timing and behavioral patterns differ between AI-referred and organic direct sessions
+2. **Landing page signals** — AI surfaces often link to specific product or category pages, not the homepage
+3. **UTM fallback** — When AI surfaces do pass partial UTM data (e.g. `utm_medium=ai`), Asva captures and normalizes it
+4. **Referrer domain matching** — Known AI referrer domains (when present) are classified correctly
+5. **Conversion velocity** — AI-sourced sessions have distinct conversion timing patterns
+
+<Note>
+Asva's attribution is probabilistic for sessions with no referrer signal. We apply a confidence score to each classified session. Sessions below a confidence threshold are reported separately so you can review them.
+</Note>
+
+## What you can see with Asva attribution
+
+Once the snippet is installed, Asva surfaces:
+
+- **AI Commerce channel** in your traffic breakdown
+- **Per-AI-surface attribution** (ChatGPT, Gemini, Perplexity, etc. — where referrer is detectable)
+- **Product-level AI traffic** — which products are recommended most by AI
+- **AI-sourced revenue** — conversion rate and revenue attributed to AI sessions
+- **Month-over-month trend** — is your AI traffic growing?
+
+## Install the attribution snippet
+
+Add the Asva snippet to your storefront `<head>`:
+
+```html
+<!-- Asva AI Dark Traffic Attribution -->
+<script>
+  (function(w,d,s,l,i){w[l]=w[l]||[];
+  w[l].push({'asva.start': new Date().getTime(), event:'asva.js'});
+  var f=d.getElementsByTagName(s)[0],
+  j=d.createElement(s),dl=l!='asvaLayer'?'&l='+l:'';
+  j.async=true;j.src='https://cdn.asva-ai.com/attribution.js?id='+i+dl;
+  f.parentNode.insertBefore(j,f);
+  })(window,document,'script','asvaLayer','YOUR_PROPERTY_ID');
+</script>
+```
+
+Replace `YOUR_PROPERTY_ID` with the ID from your Asva dashboard.
+
+For a full GA4 integration (custom dimensions, channel grouping), see [GA4 Integration](/attribution/ga4-integration).
+
+## Privacy and compliance
+
+Asva's attribution does not use third-party cookies. All session classification is done:
+- Server-side on first-party data
+- Without storing PII
+- In compliance with GDPR, CCPA, and similar regulations
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="GA4 Integration" icon="chart-line" href="/attribution/ga4-integration">
+    Connect Asva attribution to GA4 custom dimensions and channel groups.
+  </Card>
+  <Card title="Attribution Model" icon="diagram-project" href="/attribution/model">
+    How Asva's attribution engine works under the hood.
+  </Card>
+</CardGroup>

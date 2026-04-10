@@ -1,0 +1,199 @@
+---
+title: "ACP Required Endpoints"
+description: "Full schema for the three required ACP endpoints — checkout session creation, updates, and completion."
+---
+
+## Endpoint overview
+
+ACP requires three primary endpoint types. Each represents a stage in the checkout state machine:
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/acp/checkout/create` | POST | Create a new checkout session |
+| `/acp/checkout/:id/update` | PATCH | Update cart or session details |
+| `/acp/checkout/:id/complete` | POST | Confirm and complete the purchase |
+
+Optional but recommended:
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/acp/products/search` | GET | Search catalog (backs `search_products` tool) |
+| `/acp/orders/:id` | GET | Order status and tracking |
+| `/acp/orders/history` | GET | User's order history (for reorder flow) |
+
+---
+
+## `POST /acp/checkout/create`
+
+Creates a new checkout session with selected items.
+
+**Request:**
+
+```json
+{
+  "items": [
+    {
+      "product_id": "prod_123",
+      "variant_id": "var_123_10_black",
+      "quantity": 1
+    }
+  ],
+  "shipping_address": {
+    "name": "Jane Smith",
+    "street": "123 Main St",
+    "city": "San Francisco",
+    "state": "CA",
+    "zip": "94102",
+    "country": "US"
+  },
+  "idempotency_key": "idem_abc123xyz"
+}
+```
+
+**Response (200):**
+
+```json
+{
+  "checkout_id": "chk_abc123",
+  "status": "pending_confirmation",
+  "items": [
+    {
+      "product_id": "prod_123",
+      "variant_id": "var_123_10_black",
+      "name": "Running Shoes — Size 10 Black",
+      "quantity": 1,
+      "unit_price": { "amount": 12999, "currency": "USD" }
+    }
+  ],
+  "subtotal": { "amount": 12999, "currency": "USD" },
+  "shipping_options": [
+    {
+      "id": "standard",
+      "name": "Standard Shipping (5-7 days)",
+      "cost": { "amount": 599, "currency": "USD" }
+    },
+    {
+      "id": "express",
+      "name": "Express (2 days)",
+      "cost": { "amount": 1499, "currency": "USD" }
+    }
+  ],
+  "tax_estimate": { "amount": 1170, "currency": "USD" },
+  "expires_at": "2026-04-10T13:15:00Z"
+}
+```
+
+**Error responses:**
+
+| Status | Code | Description |
+|---|---|---|
+| 409 | `out_of_stock` | One or more items unavailable |
+| 422 | `invalid_address` | Shipping address failed validation |
+| 429 | `rate_limited` | Too many checkout attempts |
+
+---
+
+## `PATCH /acp/checkout/:id/update`
+
+Updates the selected shipping option or other mutable session fields.
+
+**Request:**
+
+```json
+{
+  "shipping_option_id": "express"
+}
+```
+
+**Response (200):**
+
+```json
+{
+  "checkout_id": "chk_abc123",
+  "status": "pending_confirmation",
+  "selected_shipping": {
+    "id": "express",
+    "name": "Express (2 days)",
+    "cost": { "amount": 1499, "currency": "USD" }
+  },
+  "total": { "amount": 15668, "currency": "USD" }
+}
+```
+
+---
+
+## `POST /acp/checkout/:id/complete`
+
+Confirms the purchase and processes payment.
+
+**Request:**
+
+```json
+{
+  "payment_method": {
+    "type": "card",
+    "token": "tok_visa_4242"
+  },
+  "shipping_option_id": "standard",
+  "idempotency_key": "idem_confirm_abc123xyz"
+}
+```
+
+**Response (200):**
+
+```json
+{
+  "order_id": "order_xyz789",
+  "status": "confirmed",
+  "total": { "amount": 14768, "currency": "USD" },
+  "estimated_delivery": "2026-04-17",
+  "confirmation_number": "ORD-2026-XYZ789",
+  "receipt_url": "https://yourstore.com/orders/order_xyz789"
+}
+```
+
+**Error responses:**
+
+| Status | Code | Description |
+|---|---|---|
+| 402 | `payment_declined` | Payment failed |
+| 409 | `out_of_stock` | Item became unavailable before confirmation |
+| 410 | `session_expired` | Checkout session past `expires_at` |
+| 422 | `validation_error` | Missing or invalid required fields |
+
+---
+
+## Response validation checklist
+
+Confirm each response meets these requirements before going live:
+
+- [ ] All responses include `Content-Type: application/json`
+- [ ] All amounts are in smallest currency unit (cents)
+- [ ] Error responses include `code` and human-readable `message`
+- [ ] `expires_at` is returned on checkout creation
+- [ ] Order confirmation includes `order_id` and `estimated_delivery`
+- [ ] Response times under 3 seconds for all endpoints
+- [ ] Idempotency keys prevent duplicate orders on retry
+
+## Latency requirements
+
+| Endpoint | Max response time |
+|---|---|
+| Create checkout | 3 seconds |
+| Update checkout | 1 second |
+| Complete checkout | 5 seconds |
+
+<Warning>
+If your completion endpoint exceeds 5 seconds, some ACP-compatible agents may time out and retry — without the idempotency key. Always implement idempotency on complete to prevent duplicate orders.
+</Warning>
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="ACP Implementation" icon="list-check" href="/acp/implementation">
+    State machine and end-to-end checklist.
+  </Card>
+  <Card title="Instant Checkout Patterns" icon="bolt" href="/acp/instant-checkout">
+    UX patterns and failure handling.
+  </Card>
+</CardGroup>
